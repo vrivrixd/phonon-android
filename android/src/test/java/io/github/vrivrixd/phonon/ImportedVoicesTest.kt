@@ -23,6 +23,12 @@ class ImportedVoicesTest {
         assertTrue(ImportedVoices.isVoiceFile(safetensors(header, 256000)))
     }
 
+    @Test fun aVoiceMadeForAnotherModelIsRefused() {
+        fun header(sig: String) = voiceHeader.dropLast(1) + ""","__metadata__":{"sig":"$sig","epoch":"300"}}"""
+        assertTrue(ImportedVoices.isVoiceFile(safetensors(header("ba7a5a45"), 256000)))
+        assertFalse(ImportedVoices.isVoiceFile(safetensors(header("12345678"), 256000)))
+    }
+
     @Test fun otherFilesAreRefused() {
         assertFalse(ImportedVoices.isVoiceFile(ByteArray(0)))
         assertFalse(ImportedVoices.isVoiceFile("hello world, not a voice".toByteArray()))
@@ -37,7 +43,7 @@ class ImportedVoicesTest {
     }
 
     @Test fun namesAreChecked() {
-        assertTrue(ImportedVoices.validName("Amanda"))
+        assertTrue(ImportedVoices.validName("Maria"))
         assertFalse(ImportedVoices.validName(""))
         assertFalse(ImportedVoices.validName("a".repeat(81)))
         assertFalse(ImportedVoices.validName("tab\there"))

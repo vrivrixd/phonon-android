@@ -37,6 +37,7 @@ class VoiceManagerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         actionBar?.setDisplayHomeAsUpEnabled(true)
+        ImportedVoices.discardDrafts(this)
         val pad = (16 * resources.displayMetrics.density).toInt()
         empty = TextView(this).apply {
             setText(R.string.no_extra_voices)
@@ -83,7 +84,12 @@ class VoiceManagerActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_FILE || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        askName(fileName(uri)) { name -> askLocale { locale -> import(uri, name, locale) } }
+        var draft = ""
+        val ok = attempt {
+            val input = contentResolver.openInputStream(uri) ?: throw ImportedVoices.ImportException(ImportedVoices.Reason.NOT_A_VOICE)
+            draft = input.use { ImportedVoices.stage(this, it) }
+        }
+        if (ok) addDraft(draft, fileName(uri))
     }
 
     private fun refresh() {
@@ -94,15 +100,15 @@ class VoiceManagerActivity : Activity() {
         empty.visibility = if (voices.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun speak(voice: CatalogVoice) {
+    private fun speak(voice: CatalogVoice) = preview(voice.id, voice.locale)
+
+    private fun say(text: String, params: Bundle) {
         val engine = tts
         if (engine == null || !ttsReady) {
             Toast.makeText(this, R.string.engine_starting, Toast.LENGTH_SHORT).show()
             return
         }
-        val sample = DataActivity.SAMPLES[voice.lang] ?: return
-        engine.voices?.firstOrNull { it.name == voice.androidName }?.let { engine.voice = it }
-        engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "sample")
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "sample")
     }
 
     private fun pickFile() {
@@ -117,8 +123,15 @@ class VoiceManagerActivity : Activity() {
     private fun options(voice: CatalogVoice) {
         AlertDialog.Builder(this)
             .setTitle(voice.name)
-            .setItems(arrayOf(getString(R.string.rename), getString(R.string.delete))) { _, which ->
-                if (which == 0) rename(voice) else delete(voice)
+            .setItems(arrayOf(getString(R.string.rename), getString(R.string.change_language), getString(R.string.delete))) { _, which ->
+                when (which) {
+                    0 -> rename(voice)
+                    1 -> askLocale(voice.id, voice.locale) { locale ->
+                        ImportedVoices.setLocale(this, voice.id, locale)
+                        refresh()
+                    }
+                    else -> delete(voice)
+                }
             }
             .show()
     }
@@ -140,16 +153,17 @@ class VoiceManagerActivity : Activity() {
             .show()
     }
 
-    private fun import(uri: Uri, name: String, locale: Locale) {
-        val ok = attempt {
-            val input = contentResolver.openInputStream(uri) ?: throw ImportedVoices.ImportException(ImportedVoices.Reason.NOT_A_VOICE)
-            input.use { ImportedVoices.add(this, it, name, locale) }
-        }
-        if (ok) {
-            refresh()
-        } else if (lastReason == ImportedVoices.Reason.NAME_TAKEN || lastReason == ImportedVoices.Reason.NAME_INVALID) {
-            // Only the name was wrong: ask again rather than make them pick the file again.
-            askName(name) { again -> import(uri, again, locale) }
+    /** Ask for the name and the language, with a chance to listen, then keep the draft. */
+    private fun addDraft(draft: String, suggested: String) {
+        askName(suggested) { name ->
+            askLocale(draft, null) { locale ->
+                if (attempt { ImportedVoices.add(this, draft, name, locale) }) {
+                    refresh()
+                } else if (lastReason == ImportedVoices.Reason.NAME_TAKEN || lastReason == ImportedVoices.Reason.NAME_INVALID) {
+                    // Only the name was wrong: ask again rather than make them pick the file again.
+                    addDraft(draft, name)
+                }
+            }
         }
     }
 
@@ -197,18 +211,30 @@ class VoiceManagerActivity : Activity() {
         field.requestFocus()
     }
 
-    private fun askLocale(then: (Locale) -> Unit) {
+    /** Choose the language the voice [id] speaks, listening to it in each one if wished. */
+    private fun askLocale(id: String, current: Locale?, then: (Locale) -> Unit) {
         val display = Locale.getDefault()
         val locales = Voices.catalogLocales(this)
-        val preferred = locales.indexOfFirst { it == Locale(display.language, display.country) }
-            .takeIf { it >= 0 } ?: locales.indexOfFirst { it.language == display.language }.coerceAtLeast(0)
-        var chosen = preferred
-        AlertDialog.Builder(this)
+        var chosen = locales.indexOf(current).takeIf { it >= 0 }
+            ?: locales.indexOf(Locale(display.language, display.country)).takeIf { it >= 0 }
+            ?: locales.indexOfFirst { it.language == display.language }.coerceAtLeast(0)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.voice_language)
-            .setSingleChoiceItems(locales.map { it.getDisplayName(display) }.toTypedArray(), preferred) { _, which -> chosen = which }
+            .setSingleChoiceItems(locales.map { it.getDisplayName(display) }.toTypedArray(), chosen) { _, which -> chosen = which }
             .setPositiveButton(android.R.string.ok) { _, _ -> then(locales[chosen]) }
+            .setNeutralButton(R.string.listen, null)
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+        // Set here rather than in the builder, whose buttons always close the dialog.
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { preview(id, locales[chosen]) }
+    }
+
+    private fun preview(id: String, locale: Locale) {
+        val sample = DataActivity.SAMPLES[locale.language] ?: return
+        say(sample, Bundle().apply {
+            putString(ImportedVoices.PREVIEW_VOICE, id)
+            putString(ImportedVoices.PREVIEW_LOCALE, locale.toLanguageTag())
+        })
     }
 
     private fun fileName(uri: Uri): String {

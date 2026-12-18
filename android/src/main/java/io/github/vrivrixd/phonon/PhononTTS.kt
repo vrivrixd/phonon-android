@@ -59,6 +59,11 @@ class PhononTTS(modelDir: String, lang: String) : AutoCloseable {
         check(lib.ptts_add_voice(open(), name, path))
         added += name
     }
+
+    /** Add the voices of an encrypted pack, which opens only for the app's own [certificate]. */
+    fun addVoicePack(pack: ByteArray, certificate: ByteArray) =
+        check(lib.ptts_add_voice_pack(open(), pack, pack.size.toLong(), certificate, certificate.size.toLong()))
+
     fun setLanguage(lang: String) = check(lib.ptts_set_language(open(), lang))
     fun setTemperature(temperature: Float) = check(lib.ptts_set_temperature(open(), temperature))
 
@@ -106,6 +111,7 @@ class PhononTTS(modelDir: String, lang: String) : AutoCloseable {
         fun ptts_voices(h: Pointer): Pointer
         fun ptts_set_voice(h: Pointer, name: String): Byte
         fun ptts_add_voice(h: Pointer, name: String, path: String): Byte
+        fun ptts_add_voice_pack(h: Pointer, pack: ByteArray, packLen: Long, certificate: ByteArray, certificateLen: Long): Byte
         fun ptts_set_language(h: Pointer, lang: String): Byte
         fun ptts_languages(h: Pointer): Pointer
         fun ptts_set_temperature(h: Pointer, temperature: Float): Byte

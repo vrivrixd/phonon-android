@@ -21,6 +21,17 @@ object ImportedVoices {
     const val MAX_VOICES = 64
     const val MAX_NAME = 80
 
+    /** The encoder the bundled model takes voices from: "embeddings_ext" in its config.json. */
+    private const val ENCODER = "ba7a5a45@300"
+
+    /** Utterance parameters of a preview. The engine heeds them only from this app. */
+    const val PREVIEW_VOICE = "io.github.vrivrixd.phonon.previewVoice"
+    const val PREVIEW_LOCALE = "io.github.vrivrixd.phonon.previewLocale"
+
+    private const val DRAFT = "draft-"
+    private const val ADDED = "imported-"
+    private val ID = Regex("(draft|imported)-[0-9a-f]{32}")
+
     class ImportException(val reason: Reason) : Exception(reason.name)
 
     enum class Reason { NOT_A_VOICE, NAME_INVALID, NAME_TAKEN, TOO_MANY }
@@ -36,6 +47,8 @@ object ImportedVoices {
     fun file(context: Context, id: String) = File(dir(context), "$id.safetensors")
 
     fun list(context: Context): List<CatalogVoice> {
+        // These are private, so they wait for the first unlock after a restart.
+        if (!Storage.unlocked(context)) return emptyList()
         val index = index(context)
         val stamp = if (index.isFile) index.lastModified() * 31 + index.length() else 0L
         cache?.takeIf { it.stamp == stamp }?.let { return it.voices }
@@ -48,22 +61,42 @@ object ImportedVoices {
         return voices
     }
 
-    /** Copy a voice file in, as [name] speaking [locale]. */
+    /** Copy a voice file in as a draft, to hear it before adding it. Returns the draft's id. */
     @Synchronized
-    fun add(context: Context, input: InputStream, name: String, locale: Locale): CatalogVoice {
-        val current = list(context)
-        if (current.size >= MAX_VOICES) throw ImportException(Reason.TOO_MANY)
-        val clean = checkName(context, name, null)
+    fun stage(context: Context, input: InputStream): String {
+        if (list(context).size >= MAX_VOICES) throw ImportException(Reason.TOO_MANY)
         val data = input.readBytesUpTo(MAX_BYTES + 1)
         if (data.size > MAX_BYTES || !isVoiceFile(data)) throw ImportException(Reason.NOT_A_VOICE)
-        val voice = CatalogVoice(clean, locale, character = false, id = "imported-" + UUID.randomUUID().toString().replace("-", ""), imported = true)
+        discardDrafts(context)
         dir(context).mkdirs()
-        val target = file(context, voice.id)
-        val temp = File(target.path + ".tmp")
-        temp.writeBytes(data)
-        check(temp.renameTo(target)) { "could not store the voice" }
-        write(context, current + voice)
+        val id = DRAFT + UUID.randomUUID().toString().replace("-", "")
+        file(context, id).writeBytes(data)
+        return id
+    }
+
+    fun discardDrafts(context: Context) {
+        dir(context).listFiles()?.forEach { if (it.name.startsWith(DRAFT)) it.delete() }
+    }
+
+    /** Keep the draft [id] as a voice called [name] that speaks [locale]. */
+    @Synchronized
+    fun add(context: Context, id: String, name: String, locale: Locale): CatalogVoice {
+        val clean = checkName(context, name, null)
+        val voice = CatalogVoice(clean, locale, character = false, id = ADDED + id.removePrefix(DRAFT), imported = true)
+        check(file(context, id).renameTo(file(context, voice.id))) { "could not store the voice" }
+        write(context, list(context) + voice)
         return voice
+    }
+
+    /** Correct the language a voice speaks. */
+    @Synchronized
+    fun setLocale(context: Context, id: String, locale: Locale) =
+        write(context, list(context).map { if (it.id == id) it.copy(locale = locale) else it })
+
+    /** The voice a preview asks for by id, speaking [locale]: a draft, or an added voice. */
+    fun forPreview(context: Context, id: String?, locale: String?): CatalogVoice? {
+        if (id == null || locale == null || !ID.matches(id) || !file(context, id).isFile) return null
+        return CatalogVoice(id, Locale.forLanguageTag(locale), character = false, id = id, imported = true)
     }
 
     @Synchronized
@@ -119,7 +152,8 @@ object ImportedVoices {
 
     /**
      * Whether [data] is a Phonon voice: a safetensors file holding one F32 tensor
-     * "speaker_wavs" of shape [1, 512, 125], like the catalog's voices.
+     * "speaker_wavs" of shape [1, 512, 125], like the catalog's voices. One that says it was made
+     * for another model is refused, as the runtime would refuse it.
      */
     fun isVoiceFile(data: ByteArray): Boolean {
         if (data.size < 8) return false
@@ -129,6 +163,9 @@ object ImportedVoices {
         val header = String(data, 8, headerSize.toInt(), Charsets.UTF_8).filterNot { it.isWhitespace() }
         val tensor = Regex("\"speaker_wavs\":\\{([^}]*)\\}").find(header)?.groupValues?.get(1) ?: return false
         if (!tensor.contains("\"dtype\":\"F32\"") || !tensor.contains("\"shape\":[1,512,125]")) return false
+        val sig = Regex("\"sig\":\"([^\"]*)\"").find(header)?.groupValues?.get(1)
+        val epoch = Regex("\"epoch\":\"([^\"]*)\"").find(header)?.groupValues?.get(1)
+        if (sig != null && epoch != null && "$sig@$epoch" != ENCODER) return false
         return data.size.toLong() == 8 + headerSize + 512L * 125 * 4
     }
 }

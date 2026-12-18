@@ -1,0 +1,200 @@
+diff --git a/ptts-ffi/Cargo.toml b/ptts-ffi/Cargo.toml
+index 4821b4c..ce3cf07 100644
+--- a/ptts-ffi/Cargo.toml
++++ b/ptts-ffi/Cargo.toml
+@@ -18,6 +18,9 @@ ptts = { workspace = true, features = ["hf"] }
+ # `audio`: speech to text takes audio at another rate than the model's.
+ graphon = { path = "../graphon", features = ["audio"] }
+ serde_json = { workspace = true }
++# The encrypted voice pack.
++aes-gcm = "=0.10.3"
++sha2 = "=0.10.9"
+ 
+ [target.'cfg(target_vendor = "apple")'.dependencies]
+ ptts-coreml = { path = "../ptts-coreml" }
+diff --git a/ptts-ffi/include/ptts.h b/ptts-ffi/include/ptts.h
+index 089cf0a..567823a 100644
+--- a/ptts-ffi/include/ptts.h
++++ b/ptts-ffi/include/ptts.h
+@@ -43,6 +43,9 @@ bool ptts_set_voice(PttsHandle *h, const char *name);
+ /// a voice of that name. The file can be anywhere. A file made for another model is refused. The
+ /// block ptts_voices returned before is invalid after a success. Not supported on Core ML bundles yet.
+ bool ptts_add_voice(PttsHandle *h, const char *name, const char *path);
++/// Add every voice of an encrypted pack, given the DER certificate the app is signed with. Not on Apple.
++bool ptts_add_voice_pack(PttsHandle *h, const uint8_t *pack, size_t pack_len,
++                         const uint8_t *certificate, size_t certificate_len);
+ /// Normalize text as `lang` (a code ptts_new takes, or none) from the next ptts_speak on, with no reload.
+ bool ptts_set_language(PttsHandle *h, const char *lang);
+ /// The languages the model was trained for, NUL-separated like ptts_voices. Borrowed.
+diff --git a/ptts-ffi/src/cpu.rs b/ptts-ffi/src/cpu.rs
+index 9684469..8b44a07 100644
+--- a/ptts-ffi/src/cpu.rs
++++ b/ptts-ffi/src/cpu.rs
+@@ -93,6 +93,18 @@ impl Engine {
+         Ok(())
+     }
+ 
++    /// Add every voice of an encrypted pack, see [`crate::voicepack`].
++    pub fn add_voice_pack(&mut self, pack: &[u8], certificate: &[u8]) -> Result<(), String> {
++        use crate::voicepack::{CHANNELS, FRAMES, open};
++        for (name, mut latents) in open(pack, certificate)? {
++            let added = self.synth.add_voice_from_latents(&name, &latents, CHANNELS, FRAMES);
++            latents.fill(0.0);
++            added.map_err(|e| e.to_string())?;
++        }
++        self.voices = self.synth.voices();
++        Ok(())
++    }
++
+     /// Normalize text as `lang` from the next utterance on.
+     pub fn set_language(&mut self, lang: &str) -> Result<(), String> {
+         self.normalize = lang.parse::<Normalize>().map_err(|e| e.to_string())?;
+diff --git a/ptts-ffi/src/lib.rs b/ptts-ffi/src/lib.rs
+index 1ed1124..7dd9c61 100644
+--- a/ptts-ffi/src/lib.rs
++++ b/ptts-ffi/src/lib.rs
+@@ -27,6 +27,8 @@ mod cpu;
+ #[cfg(not(target_vendor = "apple"))]
+ use cpu::Engine;
+ pub mod stt;
++#[cfg(not(target_vendor = "apple"))]
++mod voicepack;
+ 
+ /// Where the flow LM runs. Only `PTTS_UNIT_CPU` exists off Apple.
+ pub const PTTS_UNIT_CPU: u32 = 0;
+@@ -230,6 +232,37 @@ pub unsafe extern "C" fn ptts_add_voice(
+     }
+ }
+ 
++/// Add every voice of the encrypted pack in `pack`, as `ptts_add_voice` adds one. `certificate` is
++/// the DER certificate the app is signed with. Returns false on failure; see `ptts_last_error`.
++///
++/// # Safety
++/// `h` must come from `ptts_new`; `pack` and `certificate` must point to that many bytes.
++#[cfg(not(target_vendor = "apple"))]
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn ptts_add_voice_pack(
++    h: *mut PttsHandle,
++    pack: *const u8,
++    pack_len: usize,
++    certificate: *const u8,
++    certificate_len: usize,
++) -> bool {
++    let h = unsafe { &mut *h };
++    let pack = unsafe { std::slice::from_raw_parts(pack, pack_len) };
++    let certificate = unsafe { std::slice::from_raw_parts(certificate, certificate_len) };
++    let r = guarded(|| {
++        h.engine.add_voice_pack(pack, certificate)?;
++        h.voice_blob = nul_separated(h.engine.voices());
++        Ok(())
++    });
++    match r {
++        Ok(()) => true,
++        Err(e) => {
++            h.last_error = Some(c_string(&e));
++            false
++        }
++    }
++}
++
+ /// An empty name would end the `ptts_voices` block early, hiding every voice after it.
+ fn check_voice_name(name: &str) -> Result<(), String> {
+     if name.is_empty() {
+diff --git a/ptts-ffi/src/voicepack.rs b/ptts-ffi/src/voicepack.rs
+new file mode 100644
+index 0000000..3808ec0
+--- /dev/null
++++ b/ptts-ffi/src/voicepack.rs
+@@ -0,0 +1,92 @@
++//! Voices shipped encrypted: one AES-256-GCM file holding every voice's latents, opened in memory
++//! only, so neither the app package nor the phone's storage ever holds a usable voice file.
++//!
++//! The key is made anew for each build from two random shares compiled in here
++//! (`PHONON_PACK_A`, `PHONON_PACK_B`, 64 hex digits each) and the digest of the certificate that
++//! signed the app, so the pack does not open in an app signed by someone else. A build without the
++//! shares opens no pack.
++
++use aes_gcm::aead::{Aead, KeyInit, Payload};
++use aes_gcm::{Aes256Gcm, Key, Nonce};
++use sha2::{Digest, Sha256};
++
++const MAGIC: &[u8; 8] = b"PHONVPK1";
++const NONCE_LEN: usize = 12;
++/// Channels and frames of a voice's latents.
++pub const CHANNELS: usize = 512;
++pub const FRAMES: usize = 125;
++
++const SHARE_A: Option<[u8; 32]> = share(option_env!("PHONON_PACK_A"));
++const SHARE_B: Option<[u8; 32]> = share(option_env!("PHONON_PACK_B"));
++
++/// Decoded at compile time, so the library does not carry the digits as text.
++const fn share(hex: Option<&str>) -> Option<[u8; 32]> {
++    let Some(hex) = hex else { return None };
++    let hex = hex.as_bytes();
++    assert!(hex.len() == 64, "a pack key share must be 64 hex digits");
++    let mut out = [0u8; 32];
++    let mut i = 0;
++    while i < 32 {
++        out[i] = digit(hex[2 * i]) << 4 | digit(hex[2 * i + 1]);
++        i += 1;
++    }
++    Some(out)
++}
++
++const fn digit(c: u8) -> u8 {
++    match c {
++        b'0'..=b'9' => c - b'0',
++        b'a'..=b'f' => c - b'a' + 10,
++        _ => panic!("a pack key share must be lowercase hex"),
++    }
++}
++
++fn key(a: &[u8; 32], b: &[u8; 32], certificate: &[u8]) -> [u8; 32] {
++    let mut hasher = Sha256::new();
++    for (x, y) in std::hint::black_box(a).iter().zip(std::hint::black_box(b)) {
++        hasher.update([x ^ y]);
++    }
++    hasher.update(Sha256::digest(certificate));
++    hasher.finalize().into()
++}
++
++/// The voices in `pack`, as names and latents.
++pub fn open(pack: &[u8], certificate: &[u8]) -> Result<Vec<(String, Vec<f32>)>, String> {
++    let (Some(a), Some(b)) = (&SHARE_A, &SHARE_B) else {
++        return Err("this build opens no voice pack".into());
++    };
++    open_with(&key(a, b, certificate), pack)
++}
++
++fn open_with(key: &[u8; 32], pack: &[u8]) -> Result<Vec<(String, Vec<f32>)>, String> {
++    let rest = pack.strip_prefix(MAGIC).ok_or("not a voice pack")?;
++    let (nonce, sealed) = rest.split_at_checked(NONCE_LEN).ok_or("the voice pack is cut short")?;
++    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
++    let mut plain = cipher
++        .decrypt(Nonce::from_slice(nonce), Payload { msg: sealed, aad: MAGIC })
++        .map_err(|_| "the voice pack does not open in this app")?;
++    let voices = parse(&plain);
++    plain.fill(0);
++    voices.ok_or_else(|| "the voice pack is damaged".into())
++}
++
++/// A count, then for each voice its name's length, its name and its latents. Little-endian.
++fn parse(mut data: &[u8]) -> Option<Vec<(String, Vec<f32>)>> {
++    let mut take = |n: usize| {
++        let (head, tail) = data.split_at_checked(n)?;
++        data = tail;
++        Some(head)
++    };
++    let count = u32::from_le_bytes(take(4)?.try_into().ok()?);
++    let mut voices = vec![];
++    for _ in 0..count {
++        let len = u32::from_le_bytes(take(4)?.try_into().ok()?) as usize;
++        let name = String::from_utf8(take(len)?.to_vec()).ok()?;
++        let latents = take(CHANNELS * FRAMES * 4)?
++            .chunks_exact(4)
++            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
++            .collect();
++        voices.push((name, latents));
++    }
++    Some(voices)
++}

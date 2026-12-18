@@ -6,10 +6,17 @@ import kotlin.math.roundToInt
 
 /**
  * What happens to the model's audio before Android gets it: the decoder's start-up click silenced,
- * the leading silence dropped, a short fade-in, then
- * speed and pitch through Sonic (Bill Cox, Apache-2.0), then 16-bit little-endian PCM.
+ * the leading silence dropped, a short fade-in, the pauses shortened or lengthened, the volume
+ * boosted, speed and pitch through Sonic (Bill Cox, Apache-2.0), then 16-bit little-endian PCM.
  */
-class AudioPipeline(speed: Float, pitch: Float, trim: Boolean = true) {
+class AudioPipeline(
+    speed: Float,
+    pitch: Float,
+    trim: Boolean = true,
+    pause: PauseLength = PauseLength.DEFAULT,
+    private val boost: Boolean = false,
+) {
+    private val pauses = PauseFilter(pause)
     private val sonic: Sonic? = if (abs(speed - 1f) < 0.01f && abs(pitch - 1f) < 0.01f) null else
         Sonic(SAMPLE_RATE, 1).also {
             // Not apply: inside it, "speed" would mean Sonic's own getSpeed(), and nothing changes.
@@ -52,7 +59,7 @@ class AudioPipeline(speed: Float, pitch: Float, trim: Boolean = true) {
             input = preRoll.copyOfRange(preRollFill - fromHistory, preRollFill) + pcm.copyOfRange(preStart, pcm.size)
         }
         if (faded < FADE_IN) input = fadeIn(input)
-        return run(input)
+        return run(pauses.process(input))
     }
 
     /**
@@ -71,11 +78,12 @@ class AudioPipeline(speed: Float, pitch: Float, trim: Boolean = true) {
         return result
     }
 
-    /** What Sonic still holds at the end of the utterance. */
+    /** What the pause filter and Sonic still hold at the end of the utterance. */
     fun finish(): ByteArray {
-        val s = sonic ?: return ByteArray(0)
+        val rest = run(pauses.finish())
+        val s = sonic ?: return rest
         s.flushStream()
-        return drain(s)
+        return rest + drain(s)
     }
 
     private fun remember(pcm: FloatArray) {
@@ -90,7 +98,9 @@ class AudioPipeline(speed: Float, pitch: Float, trim: Boolean = true) {
         preRollFill += take
     }
 
-    private fun run(input: FloatArray): ByteArray {
+    private fun run(pcm: FloatArray): ByteArray {
+        if (pcm.isEmpty()) return ByteArray(0)
+        val input = if (boost) FloatArray(pcm.size) { boosted(pcm[it]) } else pcm
         val s = sonic ?: return pcm16(input, input.size)
         // Sonic casts to 16 bits without clamping, so a sample past full scale would wrap around.
         val clamped = FloatArray(input.size) { input[it].coerceIn(-1f, 1f) }
@@ -113,6 +123,19 @@ class AudioPipeline(speed: Float, pitch: Float, trim: Boolean = true) {
         private const val MAX_TRIM = SAMPLE_RATE // never drop more than 1 s
         private const val FADE_IN = SAMPLE_RATE / 200 // 5 ms
         private const val DECODER_CLICK = SAMPLE_RATE / 50 // 20 ms
+
+        private const val BOOST = 1.5f
+        private const val KNEE = 0.6f
+        private const val HEADROOM = 0.3f
+
+        /** A sample made louder. Past the knee it bends towards 0.9 instead of clipping. */
+        fun boosted(x: Float): Float {
+            val level = abs(x) * BOOST
+            if (level <= KNEE) return x * BOOST
+            val over = level - KNEE
+            val bent = KNEE + over * HEADROOM / (over + HEADROOM)
+            return if (x < 0) -bent else bent
+        }
 
         fun pcm16(pcm: FloatArray, n: Int): ByteArray {
             val bytes = ByteArray(n * 2)

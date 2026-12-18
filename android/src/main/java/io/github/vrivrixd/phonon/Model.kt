@@ -31,7 +31,7 @@ object Model {
     private val loader = Executors.newSingleThreadExecutor { Thread(it, "Phonon loader") }
     private var pending: Future<*>? = null
 
-    fun dir(context: Context) = File(context.filesDir, "model")
+    private fun dir(context: Context) = File(Storage.device(context).filesDir, "model")
 
     /** Start extracting and loading, unless that is done or under way. */
     @Synchronized
@@ -42,13 +42,13 @@ object Model {
         pending = loader.submit {
             val start = System.nanoTime()
             state = try {
+                discardOld(app)
                 extract(app)
                 state = State.Loading
                 // Read once by the runtime's thread pool, before the first load.
                 Os.setenv("RAYON_NUM_THREADS", Prefs.threads(app).toString(), true)
-                // Left by test builds that offered two precisions.
-                File(app.filesDir, "model-run").let { run -> run.listFiles()?.forEach { it.delete() }; run.delete() }
                 val tts = PhononTTS(dir(app).path, "pt")
+                ContributedVoices.load(app, tts)
                 // One short utterance, thrown away: the weights are read from storage on first use,
                 // and the first real speech would otherwise be slow enough to stutter.
                 try {
@@ -88,6 +88,14 @@ object Model {
         return (state as? State.Ready)?.tts
     }
 
+    /** Remove the model that versions before 1.3 kept in the private storage. */
+    private fun discardOld(context: Context) {
+        if (!Storage.unlocked(context)) return
+        for (name in listOf("model", "model.staging")) File(context.filesDir, name).deleteRecursively()
+        // Links left by a test build, removed one by one: deleting recursively would follow them.
+        File(context.filesDir, "model-run").let { run -> run.listFiles()?.forEach { it.delete() }; run.delete() }
+    }
+
     /** Copy the bundled model out of the APK, unless this version is already there. */
     private fun extract(context: Context) {
         val assets = context.assets
@@ -96,7 +104,7 @@ object Model {
         val stamp = File(target, STAMP)
         if (stamp.isFile && stamp.readText().trim() == wanted) return
 
-        val staging = File(context.filesDir, "model.staging")
+        val staging = File(Storage.device(context).filesDir, "model.staging")
         staging.deleteRecursively()
         fun copyTree(assetPath: String, into: File) {
             val children = assets.list(assetPath).orEmpty()

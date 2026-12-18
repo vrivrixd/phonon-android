@@ -15,6 +15,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -78,6 +79,19 @@ class SettingsActivity : Activity() {
             getString(R.string.expressiveness), tempLabels,
             temps.indexOfFirst { it == savedTemp }.takeIf { it >= 0 } ?: temps.indexOf(-1f),
         ) { Prefs.setTemperature(this, temps[it]) }
+
+        val pauses = listOf(PauseLength.SHORTER, PauseLength.DEFAULT, PauseLength.LONGER)
+        choice(
+            getString(R.string.pause_length),
+            listOf(R.string.pause_shorter, R.string.pause_default, R.string.pause_longer).map { getString(it) },
+            pauses.indexOf(Prefs.pauseLength(this)),
+        ) { Prefs.setPauseLength(this, pauses[it]) }
+
+        column.addView(CheckBox(this).apply {
+            setText(R.string.volume_boost)
+            isChecked = Prefs.volumeBoost(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> Prefs.setVolumeBoost(this@SettingsActivity, on) }
+        }, MATCH_PARENT, WRAP_CONTENT)
 
         heading(R.string.performance)
         val cores = Runtime.getRuntime().availableProcessors()

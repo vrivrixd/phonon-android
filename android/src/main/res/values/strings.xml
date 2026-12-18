@@ -59,4 +59,11 @@
     <string name="too_many_voices">You can add up to 64 voices.</string>
     <string name="added_voice">added</string>
     <string name="about_contributed">Some Portuguese voices were contributed by volunteers for this app only. All rights to them are reserved: they may not be extracted or used elsewhere.</string>
+    <string name="pause_length">Pause length</string>
+    <string name="pause_shorter">Shorter</string>
+    <string name="pause_default">Default</string>
+    <string name="pause_longer">Longer</string>
+    <string name="volume_boost">Volume boost</string>
+    <string name="listen">Listen</string>
+    <string name="change_language">Change language</string>
 </resources>

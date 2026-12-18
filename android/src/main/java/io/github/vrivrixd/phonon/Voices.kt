@@ -87,8 +87,11 @@ object Voices {
         return locale.takeIf { it in defaultVoiceLocales(context) }
     }
 
-    fun byAndroidName(context: Context, name: String?): CatalogVoice? =
-        name?.let { n -> all(context).firstOrNull { it.androidName == n } }
+    fun byAndroidName(context: Context, name: String?): CatalogVoice? = name?.let { n ->
+        val voices = all(context)
+        // An added voice keeps its id when its language is corrected, so apps that chose it keep it.
+        voices.firstOrNull { it.androidName == n } ?: voices.firstOrNull { it.imported && n.endsWith("-x-${it.id}") }
+    }
 
     /** A language as Android names it (two or three letters) to one of [LANGUAGES], or null. */
     fun code(language: String?): String? {

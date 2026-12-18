@@ -190,6 +190,16 @@
   "character": false
  },
  {
+  "name": "Reuben",
+  "locale": "en-GB",
+  "character": false
+ },
+ {
+  "name": "Tilly",
+  "locale": "en-GB",
+  "character": false
+ },
+ {
   "name": "Zoey",
   "locale": "en-US",
   "character": false
@@ -246,6 +256,21 @@
  },
  {
   "name": "Miles",
+  "locale": "en-US",
+  "character": false
+ },
+ {
+  "name": "Sterling",
+  "locale": "en-US",
+  "character": false
+ },
+ {
+  "name": "Marlowe",
+  "locale": "en-US",
+  "character": false
+ },
+ {
+  "name": "Brooklyn",
   "locale": "en-US",
   "character": false
  },

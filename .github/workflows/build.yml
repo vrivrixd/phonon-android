@@ -26,12 +26,14 @@ env:
   CARGO_TERM_COLOR: always
   # Gradium's Phonon runtime, pinned to the commit this app was written against.
   UPSTREAM_REPO: gradium-ai/xn-ptts
-  UPSTREAM_REF: e5110afd3ead725c940b6411eec4985fb8b111aa
+  UPSTREAM_REF: cdb528cd7569514fbd77830bce31f6fe2233bb68 # 0.9.0
   # The model and voices, kept as an asset of a release of the main repository (too big for git).
   # Named outright so forks, which lack that release, build too.
   MODEL_PACK_REPO: vrivrixd/phonon-android
   MODEL_PACK_TAG: model-pack
   MODEL_PACK_ASSET: phonon-40m-multilingual-pack.zip
+  # Catalog voices newer than the pack: gradium/phonon-voices on Hugging Face, at this commit.
+  CATALOG_REF: 48cc4f312168a83651a71485b58640f09ad4bc36
 
 jobs:
   apk:
@@ -90,6 +92,16 @@ jobs:
         run: |
           gh release download "$MODEL_PACK_TAG" -R "$MODEL_PACK_REPO" -p "$MODEL_PACK_ASSET" -D pack
           unzip -q "pack/$MODEL_PACK_ASSET" -d pack/full
+          while read -r name id sum; do
+            curl -sfL --retry 5 "https://huggingface.co/gradium/phonon-voices/resolve/$CATALOG_REF/voices/$id.safetensors" -o "pack/full/voices/$name.safetensors"
+            echo "$sum  pack/full/voices/$name.safetensors" | sha256sum -c -
+          done <<'END'
+          Reuben CF0NgaMwHMMrHZn0 dc537478eaadc1a5257fcda2e3501ab81e14c111a5d95a5838f350db2afd0f1a
+          Tilly 4rdlkbxRv4m3UQTW 1825368996affd46d115dc77a8e3b0b07dbc375e86109f8e3db44897d842c079
+          Sterling 6MFfc37kq0sBjBjy 0447c106505097813fd0101518973934e288341b187adbfb2d0bf9b4c9a0c02e
+          Marlowe Bla6SbVMczYnOhfK f739e8c4c76ee7f92e7c94a82002748c8cd22e99582ac49f7b9b94cd63786e18
+          Brooklyn D6COLz20Hw7uh3UK b7bf782fc1bc8b4f6200becee34d2b40f97a11bdcea0d0385e0880a3d70fda8f
+          END
 
       - name: Check out the contributed voices
         if: env.HAS_VOICES_KEY == 'true'
@@ -98,58 +110,6 @@ jobs:
           repository: vrivrixd/phonon-voices
           ssh-key: ${{ secrets.VOICES_DEPLOY_KEY }}
           path: contributed
-
-      - name: Add the contributed voices to the model's voices
-        if: env.HAS_VOICES_KEY == 'true'
-        run: |
-          for f in contributed/voices/*.safetensors; do
-            if [ -e "pack/full/voices/$(basename "$f")" ]; then echo "::error::$(basename "$f") is already a catalog voice"; exit 1; fi
-            cp "$f" pack/full/voices/
-          done
-          ls contributed/voices
-
-      - name: Build the ptts command line
-        working-directory: upstream
-        run: cargo build --release -p ptts --features cli --bin ptts
-
-      # The app ships the full-precision weights: the compact q8_0 ones sounded different from the
-      # computer's. Synthesis is checked here; the audio stays on the runner and is never published.
-      - name: Smoke test
-        run: |
-          mkdir -p pack/st; cp pack/full/config.json pack/full/tokenizer.json pack/full/model.safetensors pack/st/; cp -r pack/full/voices pack/st/
-          OUT="$RUNNER_TEMP/smoke"; mkdir -p "$OUT"
-          PTTS=upstream/target/release/ptts
-          PT="Olá! Este é um teste rápido do motor de voz."
-          EN="Hello, this is a quick test of the speech engine."
-          ok=0
-          for v in Davi Rafaela; do $PTTS -m pack/st --device cpu -t 0.8 --lang pt -v "$v" -o "$OUT/$v.wav" "$PT" || ok=1; done
-          $PTTS -m pack/st --device cpu -t 0.8 --lang en -v Freya -o "$OUT/Freya.wav" "$EN" || ok=1
-          for f in contributed/voices/*.safetensors; do
-            [ -e "$f" ] || continue
-            $PTTS -m pack/st --device cpu -t 0.8 --lang pt -v "$(basename "$f" .safetensors)" -o "$OUT/c-$(basename "$f" .safetensors).wav" "$PT" || ok=1
-          done
-          ls -la "$OUT"; rm -rf "$OUT"
-          if [ $ok != 0 ]; then echo "::error::a voice does not synthesize"; exit 1; fi
-
-      - name: Build the Android native library
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          bash scripts/build-native.sh upstream android/jniLibs
-
-      - name: Put the model into the APK assets
-        run: |
-          W=st
-          D=android/model-assets/model
-          rm -rf android/model-assets; mkdir -p "$D"
-          cp -r "pack/$W/." "$D/"
-          # Any change to the model, the runtime or the voices makes the app copy the model out again.
-          VOICES=$( (ls "$D/voices"; cat "$D"/voices/*.safetensors) | sha256sum | cut -c1-12)
-          echo "$(sha256sum "pack/$MODEL_PACK_ASSET" | cut -c1-16)-$W-${UPSTREAM_REF:0:12}-$VOICES" > "$D/PACK_VERSION"
-          cat "$D/PACK_VERSION"; du -sh "$D"
-          if [ -d contributed ]; then
-            cp contributed/voices.json android/model-assets/contributed-voices.json
-            cp contributed/LICENSE android/model-assets/contributed-voices-license.txt
-          fi
 
       - name: Signing key
         env:
@@ -160,6 +120,53 @@ jobs:
             echo "KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           else
             echo "::warning::No KEYSTORE_B64 secret: the APK is signed with a throwaway debug key"
+          fi
+
+      # The contributed voices ship sealed (patches/ffi-voice-pack.patch), with a key made here for
+      # this build alone, tied to the signing certificate. Nothing about it is printed or kept.
+      - name: Seal the contributed voices
+        if: env.HAS_VOICES_KEY == 'true'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          for share in A B; do
+            value=$(openssl rand -hex 32); echo "::add-mask::$value"
+            export "PHONON_PACK_$share=$value"; echo "PHONON_PACK_$share=$value" >> "$GITHUB_ENV"
+          done
+          keytool -exportcert -keystore "$KEYSTORE_FILE" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD \
+            -alias "$KEY_ALIAS" -file "$RUNNER_TEMP/certificate.der" 2>/dev/null
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet cryptography==44.0.0
+          "$RUNNER_TEMP/venv/bin/python" scripts/pack-voices.py contributed/voices "$RUNNER_TEMP/certificate.der" pack/voices.dat
+
+      # The app ships the full-precision weights: the compact q8_0 ones sounded different from the
+      # computer's. The audio made here is measured and dropped, never published.
+      - name: Check that every voice speaks
+        run: |
+          (cd upstream && cargo build --release -p ptts-ffi)
+          PACK=()
+          if [ -f pack/voices.dat ]; then PACK=(pack/voices.dat "$RUNNER_TEMP/certificate.der" contributed/voices.json); fi
+          python3 scripts/check-synthesis.py upstream/target/release/libptts_ffi.so pack/full "${PACK[@]}"
+
+      - name: Build the Android native library
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          bash scripts/build-native.sh upstream android/jniLibs
+
+      - name: Put the model into the APK assets
+        run: |
+          D=android/model-assets/model
+          rm -rf android/model-assets; mkdir -p "$D"
+          cp -r pack/full/. "$D/"
+          # Any change to the model, the runtime or the voices makes the app copy the model out again.
+          VOICES=$( (ls "$D/voices"; cat "$D"/voices/*.safetensors) | sha256sum | cut -c1-12)
+          echo "$(sha256sum "pack/$MODEL_PACK_ASSET" | cut -c1-16)-st-${UPSTREAM_REF:0:12}-$VOICES" > "$D/PACK_VERSION"
+          cat "$D/PACK_VERSION"; du -sh "$D"
+          if [ -f pack/voices.dat ]; then
+            cp pack/voices.dat android/model-assets/voices.dat
+            cp contributed/voices.json android/model-assets/contributed-voices.json
+            cp contributed/LICENSE android/model-assets/contributed-voices-license.txt
           fi
 
       - name: Build the APK
@@ -173,6 +180,13 @@ jobs:
           gradle -p android --no-daemon assembleRelease
           mkdir -p out
           cp android/build/outputs/apk/release/*.apk "out/phonon-${APP_VERSION_NAME}.apk"
+          # No contributed voice may be in the package as a readable file.
+          if [ -d contributed ]; then
+            unzip -Z1 out/*.apk > "$RUNNER_TEMP/files.txt"
+            for f in contributed/voices/*.safetensors; do
+              if grep -qF "$(basename "$f")" "$RUNNER_TEMP/files.txt"; then echo "::error::a contributed voice is in the APK unsealed"; exit 1; fi
+            done
+          fi
           ls -la out
 
       - uses: actions/upload-artifact@v4

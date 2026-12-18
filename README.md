@@ -4,10 +4,14 @@ A system text-to-speech engine for Android built on **Phonon**, Gradium's neural
 run **offline**, on the phone itself. Once installed it shows up as a system TTS engine and works
 with **TalkBack** and every app that speaks through Android's text-to-speech API.
 
-- The `phonon-40m-multilingual` model and the catalog's 102 voices are **bundled in the APK**:
+- The `phonon-40m-multilingual` model and 107 voices of the catalog are **bundled in the APK**:
   nothing to download.
-- Eight more Portuguese (Brazil) voices, contributed by volunteers for this app only (see Licenses).
-- Extra voices: add your own Phonon voice files (`.safetensors`), rename them or delete them.
+- Thirteen more Portuguese (Brazil) voices, contributed by volunteers for this app only (see Licenses).
+- Extra voices: add your own Phonon voice files (`.safetensors`), listening before you add them,
+  and rename them, change their language or delete them.
+- Speaks on the lock screen after a restart, before the first unlock.
+- Letters and digits read on their own are spoken by name. Pauses can be shorter or longer, and the
+  volume can be boosted.
 - Languages: Portuguese (Brazil), English (UK, US and character voices), Spanish (Spain and
   Mexico), French and German.
 - The system and TalkBack speech rate and pitch work (through Sonic), plus an optional extra
@@ -46,8 +50,10 @@ Everything runs in GitHub Actions (`.github/workflows/build.yml`):
    at a pinned commit, and applies any patches in `patches/`.
 2. Downloads the model and voice pack, kept as an asset of this repository's `model-pack`
    release (it is too large for git).
-3. Checks that synthesis works with every voice. The app ships the full-precision weights, as
-   the computer versions do.
+3. Seals the contributed voices, when it has them, into one encrypted file that only the native
+   library of that same build opens, in memory and in an app signed with the same certificate.
+   Then checks that the voices speak. The app ships the full-precision weights, as the computer
+   versions do.
 4. Builds `libptts_ffi.so` for arm64 with Rust and the Android NDK, in both variants.
 5. Builds and signs the APK with Gradle.
 
@@ -76,4 +82,5 @@ APK is signed with a throwaway key, and updates no longer install over the previ
 
 Full texts are in `licenses/`. Phonon is made by Gradium and builds on Kyutai's Pocket TTS and
 Mimi. This is an independent project, not affiliated with Gradium. The voice-to-language list comes
-from Andre Louis's Phonon add-on for NVDA.
+from Andre Louis's Phonon add-on for NVDA, and the pause control follows an idea from his
+[Phonon for Android](https://github.com/OnjLouis/phononAndroid) (MIT).

@@ -99,10 +99,15 @@ class PhononService : TextToSpeechService() {
         stopped = false
         // A voice an app picked by name is honoured. Otherwise the settings decide, read now, so a
         // change there applies from the next utterance.
+        val preview = if (request.callerUid != Process.myUid()) null else ImportedVoices.forPreview(
+            this,
+            request.params?.getString(ImportedVoices.PREVIEW_VOICE),
+            request.params?.getString(ImportedVoices.PREVIEW_LOCALE),
+        )
         val default = Voices.defaultVoiceLocale(this, request.voiceName)
         val requestLang = Voices.code(request.language) ?: default?.language
         val country = Voices.country(request.country).ifEmpty { default?.country.orEmpty() }
-        val voice = Voices.byAndroidName(this, request.voiceName)
+        val voice = preview ?: Voices.byAndroidName(this, request.voiceName)
             ?.takeIf { requestLang == null || it.lang == requestLang }
             ?: requestLang?.let { Voices.defaultFor(this, it, country) }
             ?: Voices.defaultFor(this, Voices.FALLBACK_LANGUAGE, "")
@@ -110,7 +115,8 @@ class PhononService : TextToSpeechService() {
             fail(callback, TextToSpeech.ERROR_INVALID_REQUEST)
             return
         }
-        val text = Emoji.spell(this, request.charSequenceText?.toString().orEmpty(), voice.lang)
+        val asked = request.charSequenceText?.toString().orEmpty()
+        val text = Spelling.name(asked, voice.lang, voice.locale.country) ?: Emoji.spell(this, asked, voice.lang)
         if (callback.start(AudioPipeline.SAMPLE_RATE, AudioFormat.ENCODING_PCM_16BIT, 1) != TextToSpeech.SUCCESS) return
         if (text.isBlank()) {
             callback.done()
@@ -128,7 +134,7 @@ class PhononService : TextToSpeechService() {
         // Android's 100 is normal for both; TalkBack's rate slider lands in speechRate.
         val speed = (request.speechRate / 100f).coerceIn(0.2f, 6f) * Prefs.speedBoost(this)
         val pitch = (request.pitch / 100f).coerceIn(0.25f, 4f)
-        val pipeline = AudioPipeline(speed, pitch)
+        val pipeline = AudioPipeline(speed, pitch, pause = Prefs.pauseLength(this), boost = Prefs.volumeBoost(this))
         val buffer = LeadBuffer(LEAD_CAPACITY_BYTES)
         lead = buffer
         if (stopped) buffer.cancel()
@@ -202,16 +208,19 @@ class PhononService : TextToSpeechService() {
         }
     }
 
-    /** The runtime's name for [voice], loading an added voice the first time it speaks. */
+    /**
+     * The runtime's name for [voice], loading an added voice the first time it speaks. A voice that
+     * cannot load gives way to another of its language, so a screen reader never goes silent.
+     */
     private fun runtimeName(tts: PhononTTS, voice: CatalogVoice): String {
-        if (!voice.imported) return voice.id
-        return try {
-            tts.ensureVoice(voice.id, ImportedVoices.file(this, voice.id).path)
-            voice.id
+        try {
+            if (voice.imported) tts.ensureVoice(voice.id, ImportedVoices.file(this, voice.id).path)
         } catch (e: Exception) {
-            Log.w(TAG, "could not load the added voice ${voice.name}", e)
-            Voices.forLanguage(this, voice.lang).firstOrNull { !it.imported }?.id ?: voice.id
+            Log.w(TAG, "could not load an added voice", e)
         }
+        val loaded = tts.voices
+        if (voice.id in loaded) return voice.id
+        return Voices.forLanguage(this, voice.lang).firstOrNull { it.id in loaded }?.id ?: voice.id
     }
 
     private fun fail(callback: SynthesisCallback, code: Int) {

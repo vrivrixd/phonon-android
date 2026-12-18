@@ -8,27 +8,39 @@ import java.util.Properties
 /**
  * The engine's settings. The settings screen writes them and the engine, in another process, reads
  * them for every utterance. SharedPreferences does not see another process's changes, so they live
- * in a small file, replaced atomically.
+ * in a small file, replaced atomically. It is in the storage that opens before the first unlock.
  */
 object Prefs {
     private const val OLD_PREFS = "phonon"
 
-    private fun file(context: Context) = File(context.filesDir, "settings.properties")
+    private const val FILE = "settings.properties"
+
+    private fun file(context: Context) = File(Storage.device(context).filesDir, FILE)
 
     private fun read(context: Context): Properties {
         val file = file(context)
-        if (!file.exists()) write(context, fromOldPrefs(context))
+        if (!file.exists()) {
+            // Before the first unlock the older settings cannot be read yet: defaults, for now.
+            if (!Storage.unlocked(context)) return Properties()
+            write(context, fromOlderVersion(context))
+        }
         return Properties().apply { file.inputStream().use { load(it) } }
     }
 
     private fun write(context: Context, values: Properties) {
-        val temp = File(context.filesDir, "settings.${Process.myPid()}.tmp")
+        val temp = File(Storage.device(context).filesDir, "settings.${Process.myPid()}.tmp")
         temp.outputStream().use { values.store(it, null) }
         check(temp.renameTo(file(context))) { "could not save the settings" }
     }
 
-    // Keeps what was chosen in versions before 1.1, which used SharedPreferences.
-    private fun fromOldPrefs(context: Context) = Properties().apply {
+    // Keeps what was chosen in 1.1 and 1.2, which kept this file in the private storage, or before,
+    // when it was SharedPreferences.
+    private fun fromOlderVersion(context: Context) = Properties().apply {
+        val older = File(context.filesDir, FILE)
+        if (older.exists()) {
+            older.inputStream().use { load(it) }
+            return@apply
+        }
         val old = context.getSharedPreferences(OLD_PREFS, Context.MODE_PRIVATE).all
         for ((key, value) in old) setProperty(key, value.toString())
     }
@@ -51,6 +63,15 @@ object Prefs {
     /** Sampling temperature; negative means the model's own default. */
     fun temperature(context: Context): Float = get(context, "temperature")?.toFloatOrNull() ?: -1f
     fun setTemperature(context: Context, value: Float) = set(context, "temperature", value)
+
+    /** How long the quiet gaps inside speech last. */
+    fun pauseLength(context: Context): PauseLength =
+        PauseLength.entries.firstOrNull { it.name == get(context, "pause_length") } ?: PauseLength.DEFAULT
+    fun setPauseLength(context: Context, value: PauseLength) = set(context, "pause_length", value.name)
+
+    /** Louder speech, with the loudest peaks softened. */
+    fun volumeBoost(context: Context): Boolean = get(context, "volume_boost") == "true"
+    fun setVolumeBoost(context: Context, value: Boolean) = set(context, "volume_boost", value)
 
     /** CPU threads the runtime uses. Read once, when the engine's process loads the model. */
     fun threads(context: Context): Int = get(context, "threads")?.toIntOrNull() ?: defaultThreads()
