@@ -116,7 +116,15 @@ class PhononService : TextToSpeechService() {
             return
         }
         val asked = request.charSequenceText?.toString().orEmpty()
-        val text = Spelling.name(asked, voice.lang, voice.locale.country) ?: Emoji.spell(this, asked, voice.lang)
+        // A lone character is named as it is, so typing "a" says the letter whatever the
+        // dictionary does with the word. Otherwise as NVDA does: the dictionary, then the symbols, then the numbers.
+        val text = Spelling.name(asked, voice.lang, voice.locale.country) ?: run {
+            val replaced = if (Prefs.dictionaryEnabled(this)) SpeechDictionary.apply(this, asked) else asked
+            val read = Punctuation.process(replaced, voice.lang, Prefs.punctuation(this))
+            // After the symbols, which leave whatever holds a digit as written.
+            val counted = Numbers.process(read, voice.lang, Prefs.numberGrouping(this), Prefs.numbersAsWords(this))
+            Emoji.spell(this, counted, voice.lang)
+        }
         if (callback.start(AudioPipeline.SAMPLE_RATE, AudioFormat.ENCODING_PCM_16BIT, 1) != TextToSpeech.SUCCESS) return
         if (text.isBlank()) {
             callback.done()
@@ -132,9 +140,15 @@ class PhononService : TextToSpeechService() {
             return
         }
         // Android's 100 is normal for both; TalkBack's rate slider lands in speechRate.
-        val speed = (request.speechRate / 100f).coerceIn(0.2f, 6f) * Prefs.speedBoost(this)
-        val pitch = (request.pitch / 100f).coerceIn(0.25f, 4f)
-        val pipeline = AudioPipeline(speed, pitch, pause = Prefs.pauseLength(this), boost = Prefs.volumeBoost(this))
+        // A forced value stands in for what the app or the system asked, so changing the rate in
+        // TalkBack or in Android's settings changes nothing.
+        val rate = if (Prefs.forceSpeed(this)) Prefs.forcedSpeed(this) else request.speechRate
+        val tone = if (Prefs.forcePitch(this)) Prefs.forcedPitch(this) else request.pitch
+        val speed = (rate / 100f).coerceIn(0.2f, 6f)
+        val pitch = (tone / 100f).coerceIn(0.25f, 4f)
+        val pipeline = AudioPipeline(
+            speed, pitch, pause = Prefs.pauseLength(this), gain = gain(request),
+        )
         val buffer = LeadBuffer(LEAD_CAPACITY_BYTES)
         lead = buffer
         if (stopped) buffer.cancel()
@@ -223,6 +237,20 @@ class PhononService : TextToSpeechService() {
         return Voices.forLanguage(this, voice.lang).firstOrNull { it.id in loaded }?.id ?: voice.id
     }
 
+    /**
+     * Android plays the audio at the volume the app asked for. A forced volume undoes that here:
+     * the samples are scaled by the forced volume over the asked one.
+     */
+    private fun gain(request: SynthesisRequest): Float {
+        if (!Prefs.forceVolume(this)) return 1f
+        val asked = when (val v = request.params?.get(TextToSpeech.Engine.KEY_PARAM_VOLUME)) {
+            is Number -> v.toFloat()
+            is String -> v.toFloatOrNull()
+            else -> null
+        }?.coerceIn(0f, 1f) ?: 1f
+        return (Prefs.forcedVolume(this) / 100f / maxOf(asked, 0.05f)).coerceAtMost(MAX_GAIN)
+    }
+
     private fun fail(callback: SynthesisCallback, code: Int) {
         callback.error(code)
         callback.done()
@@ -234,6 +262,8 @@ class PhononService : TextToSpeechService() {
 
     companion object {
         private const val TAG = "PhononService"
+        // Past this, a forced volume over a very quiet request would only distort.
+        private const val MAX_GAIN = 6f
         private const val WAKE_LOCK_LIMIT_MS = 10 * 60 * 1000L
         private const val BYTES_PER_SECOND = AudioPipeline.SAMPLE_RATE * 2
 

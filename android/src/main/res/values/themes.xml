@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Settings" parent="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- As in Mic Monitor: Material 3, light or dark as the phone is, the bar drawn by each screen. -->
+    <style name="Settings" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="colorOnPrimary">@color/brand_on_primary</item>
+        <item name="android:statusBarColor" tools:targetApi="l">?attr/colorSurface</item>
+    </style>
 </resources>

@@ -42,9 +42,11 @@ object Spelling {
         "de" to mapOf('ä' to "a Umlaut", 'ö' to "o Umlaut", 'ü' to "u Umlaut", 'ß' to "Eszett"),
     )
 
-    /** The name of [text] in [lang] if it is one letter or digit and nothing else, or null. */
+    /** The name of [text] in [lang] if it is one letter, digit or symbol and nothing else, or null. */
     fun name(text: String, lang: String, country: String = ""): String? {
-        val c = text.trim().singleOrNull()?.lowercaseChar() ?: return null
+        val single = text.trim().singleOrNull() ?: return null
+        val c = single.lowercaseChar()
+        Punctuation.name(single.toString(), lang)?.let { return it }
         if (c == 'z' && lang == "en" && country == "GB") return "zed"
         val letter = LETTERS.indexOf(c)
         return when {

@@ -1,7 +1,9 @@
 package io.github.vrivrixd.phonon
 
-import android.app.Activity
-import android.app.AlertDialog
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -13,7 +15,6 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -26,7 +27,7 @@ import java.util.Locale
  * screens, then the voices the person added (a tap plays one, a long press offers rename and
  * delete), then a button to add one from a file.
  */
-class VoiceManagerActivity : Activity() {
+class VoiceManagerActivity : AppCompatActivity() {
     private lateinit var adapter: ArrayAdapter<String>
     private lateinit var empty: TextView
     private var voices: List<CatalogVoice> = emptyList()
@@ -36,7 +37,6 @@ class VoiceManagerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        actionBar?.setDisplayHomeAsUpEnabled(true)
         ImportedVoices.discardDrafts(this)
         val pad = (16 * resources.displayMetrics.density).toInt()
         empty = TextView(this).apply {
@@ -51,18 +51,17 @@ class VoiceManagerActivity : Activity() {
             voices.getOrNull(position)?.let { options(it) }
             true
         }
-        val add = Button(this).apply {
+        val add = MaterialButton(this).apply {
             setText(R.string.add_voice)
             setOnClickListener { pickFile() }
         }
-        setContentView(LinearLayout(this).apply {
+        screen(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            fitsSystemWindows = true
             setPadding(pad, pad / 2, pad, pad / 2)
             addView(empty, MATCH_PARENT, WRAP_CONTENT)
             addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(add, MATCH_PARENT, WRAP_CONTENT)
-        })
+        }, up = true)
         tts = TextToSpeech(this, { ttsReady = it == TextToSpeech.SUCCESS }, packageName)
         refresh()
     }
@@ -84,12 +83,14 @@ class VoiceManagerActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_FILE || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        var draft = ""
+        var draft: ImportedVoices.Draft? = null
         val ok = attempt {
             val input = contentResolver.openInputStream(uri) ?: throw ImportedVoices.ImportException(ImportedVoices.Reason.NOT_A_VOICE)
             draft = input.use { ImportedVoices.stage(this, it) }
         }
-        if (ok) addDraft(draft, fileName(uri))
+        val staged = draft ?: return
+        if (!ok) return
+        addDraft(staged.id, fileName(uri))
     }
 
     private fun refresh() {
@@ -121,7 +122,7 @@ class VoiceManagerActivity : Activity() {
     }
 
     private fun options(voice: CatalogVoice) {
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle(voice.name)
             .setItems(arrayOf(getString(R.string.rename), getString(R.string.change_language), getString(R.string.delete))) { _, which ->
                 when (which) {
@@ -143,7 +144,7 @@ class VoiceManagerActivity : Activity() {
     }
 
     private fun delete(voice: CatalogVoice) {
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setMessage(getString(R.string.delete_confirm, voice.name))
             .setPositiveButton(R.string.delete) { _, _ ->
                 ImportedVoices.remove(this, voice.id)
@@ -202,7 +203,7 @@ class VoiceManagerActivity : Activity() {
             setPadding(pad, pad / 2, pad, 0)
             addView(field, MATCH_PARENT, WRAP_CONTENT)
         }
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle(R.string.voice_name)
             .setView(box)
             .setPositiveButton(android.R.string.ok) { _, _ -> then(field.text.toString()) }
@@ -218,7 +219,7 @@ class VoiceManagerActivity : Activity() {
         var chosen = locales.indexOf(current).takeIf { it >= 0 }
             ?: locales.indexOf(Locale(display.language, display.country)).takeIf { it >= 0 }
             ?: locales.indexOfFirst { it.language == display.language }.coerceAtLeast(0)
-        val dialog = AlertDialog.Builder(this)
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.voice_language)
             .setSingleChoiceItems(locales.map { it.getDisplayName(display) }.toTypedArray(), chosen) { _, which -> chosen = which }
             .setPositiveButton(android.R.string.ok) { _, _ -> then(locales[chosen]) }

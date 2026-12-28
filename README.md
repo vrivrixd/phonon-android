@@ -8,14 +8,25 @@ with **TalkBack** and every app that speaks through Android's text-to-speech API
   nothing to download.
 - Thirteen more Portuguese (Brazil) voices, contributed by volunteers for this app only (see Licenses).
 - Extra voices: add your own Phonon voice files (`.safetensors`), listening before you add them,
-  and rename them, change their language or delete them.
+  and rename them, change their language or delete them. A voice made for another version of the
+  model is taken too.
+- A speech dictionary, as in NVDA: say how a word should be read, with the same entry types as
+  NVDA's, and import or export NVDA dictionary files (.dic).
+- Punctuation and symbols read at NVDA's levels: none, some (the default), most or all. Numbers,
+  amounts, dates, e-mail addresses and links are left for the runtime, which reads them in context.
+  The symbol names were written for this app.
+- Number processing, as other synthesizers offer it: digits can be read one by one, in pairs or
+  in groups of three or four, and numbers can be written out in words in the voice's language, for when
+  the model reads them wrong.
+- The main screen holds only each language's default voice and a button to test it. Managing
+  voices, settings and About are under More options.
 - Speaks on the lock screen after a restart, before the first unlock.
-- Letters and digits read on their own are spoken by name. Pauses can be shorter or longer, and the
-  volume can be boosted.
+- Letters, digits and symbols read on their own are spoken by name. Pauses can be shorter or longer.
 - Languages: Portuguese (Brazil), English (UK, US and character voices), Spanish (Spain and
   Mexico), French and German.
-- The system and TalkBack speech rate and pitch work (through Sonic), plus an optional extra
-  speed multiplier.
+- The system and TalkBack speech rate and pitch work (through Sonic).
+  Speed, pitch and volume can also be forced to a chosen value, whatever the system or the screen
+  reader asks for.
 - Emoji are read aloud by name in all five languages.
 - When it opens, the app looks for a new version on GitHub and offers to download and install it.
   That is the only time anything goes online: speech is always made on the phone.
@@ -40,7 +51,7 @@ with **TalkBack** and every app that speaks through Android's text-to-speech API
 2. Open the file and allow installing from unknown sources if Android asks.
 3. Open the **Phonon** app once: on first use it prepares the model, which takes a few seconds.
 4. In **Settings > Accessibility > Text-to-speech output** (the path varies by manufacturer),
-   choose **Phonon** as the preferred engine. The app has a button that opens that screen.
+   choose **Phonon** as the preferred engine. The app's settings have a button that opens that screen.
 
 ## How it is built
 

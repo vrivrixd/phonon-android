@@ -7,14 +7,14 @@ import kotlin.math.roundToInt
 /**
  * What happens to the model's audio before Android gets it: the decoder's start-up click silenced,
  * the leading silence dropped, a short fade-in, the pauses shortened or lengthened, the volume
- * boosted, speed and pitch through Sonic (Bill Cox, Apache-2.0), then 16-bit little-endian PCM.
+ * scaled, speed and pitch through Sonic (Bill Cox, Apache-2.0), then 16-bit little-endian PCM.
  */
 class AudioPipeline(
     speed: Float,
     pitch: Float,
     trim: Boolean = true,
     pause: PauseLength = PauseLength.DEFAULT,
-    private val boost: Boolean = false,
+    private val gain: Float = 1f,
 ) {
     private val pauses = PauseFilter(pause)
     private val sonic: Sonic? = if (abs(speed - 1f) < 0.01f && abs(pitch - 1f) < 0.01f) null else
@@ -100,7 +100,7 @@ class AudioPipeline(
 
     private fun run(pcm: FloatArray): ByteArray {
         if (pcm.isEmpty()) return ByteArray(0)
-        val input = if (boost) FloatArray(pcm.size) { boosted(pcm[it]) } else pcm
+        val input = if (abs(gain - 1f) < 0.01f) pcm else FloatArray(pcm.size) { louder(pcm[it], gain) }
         val s = sonic ?: return pcm16(input, input.size)
         // Sonic casts to 16 bits without clamping, so a sample past full scale would wrap around.
         val clamped = FloatArray(input.size) { input[it].coerceIn(-1f, 1f) }
@@ -124,14 +124,13 @@ class AudioPipeline(
         private const val FADE_IN = SAMPLE_RATE / 200 // 5 ms
         private const val DECODER_CLICK = SAMPLE_RATE / 50 // 20 ms
 
-        private const val BOOST = 1.5f
         private const val KNEE = 0.6f
         private const val HEADROOM = 0.3f
 
-        /** A sample made louder. Past the knee it bends towards 0.9 instead of clipping. */
-        fun boosted(x: Float): Float {
-            val level = abs(x) * BOOST
-            if (level <= KNEE) return x * BOOST
+        /** A sample scaled by [gain]. Made louder, past the knee it bends towards 0.9 instead of clipping. */
+        fun louder(x: Float, gain: Float): Float {
+            val level = abs(x) * gain
+            if (gain <= 1f || level <= KNEE) return x * gain
             val over = level - KNEE
             val bent = KNEE + over * HEADROOM / (over + HEADROOM)
             return if (x < 0) -bent else bent

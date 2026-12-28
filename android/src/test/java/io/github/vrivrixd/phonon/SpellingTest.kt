@@ -17,7 +17,7 @@ class SpellingTest {
     }
 
     @Test fun everythingElseIsLeftAlone() {
-        for (text in listOf("", " ", "oi", "10", "!", "b.", "\uD83D\uDE00")) assertNull(text, Spelling.name(text, "pt"))
+        for (text in listOf("", " ", "oi", "10", "b.", "\uD83D\uDE00")) assertNull(text, Spelling.name(text, "pt"))
     }
 
     @Test fun everyLanguageNamesEveryLetterAndDigit() {

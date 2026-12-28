@@ -61,17 +61,24 @@ object ImportedVoices {
         return voices
     }
 
-    /** Copy a voice file in as a draft, to hear it before adding it. Returns the draft's id. */
+    /** A voice file copied in as a draft, to hear before adding it. */
+    class Draft(val id: String, val otherModel: Boolean)
+
+    /**
+     * Copy a voice file in as a draft. One made for another version of the model is taken too,
+     * without the record the runtime would refuse it for: the person hears it before adding it.
+     */
     @Synchronized
-    fun stage(context: Context, input: InputStream): String {
+    fun stage(context: Context, input: InputStream): Draft {
         if (list(context).size >= MAX_VOICES) throw ImportException(Reason.TOO_MANY)
         val data = input.readBytesUpTo(MAX_BYTES + 1)
         if (data.size > MAX_BYTES || !isVoiceFile(data)) throw ImportException(Reason.NOT_A_VOICE)
+        val otherModel = madeForAnotherModel(data)
         discardDrafts(context)
         dir(context).mkdirs()
         val id = DRAFT + UUID.randomUUID().toString().replace("-", "")
-        file(context, id).writeBytes(data)
-        return id
+        file(context, id).writeBytes(if (otherModel) withoutEncoderRecord(data) else data)
+        return Draft(id, otherModel)
     }
 
     fun discardDrafts(context: Context) {
@@ -152,8 +159,8 @@ object ImportedVoices {
 
     /**
      * Whether [data] is a Phonon voice: a safetensors file holding one F32 tensor
-     * "speaker_wavs" of shape [1, 512, 125], like the catalog's voices. One that says it was made
-     * for another model is refused, as the runtime would refuse it.
+     * "speaker_wavs" of shape [1, 512, 125], like the catalog's voices, whatever model it was
+     * made for.
      */
     fun isVoiceFile(data: ByteArray): Boolean {
         if (data.size < 8) return false
@@ -163,9 +170,36 @@ object ImportedVoices {
         val header = String(data, 8, headerSize.toInt(), Charsets.UTF_8).filterNot { it.isWhitespace() }
         val tensor = Regex("\"speaker_wavs\":\\{([^}]*)\\}").find(header)?.groupValues?.get(1) ?: return false
         if (!tensor.contains("\"dtype\":\"F32\"") || !tensor.contains("\"shape\":[1,512,125]")) return false
+        return data.size.toLong() == 8 + headerSize + LATENT_BYTES
+    }
+
+    /**
+     * Whether the voice [data] records an encoder other than the one the bundled model takes
+     * ("sig@epoch", or "model_ext"). The runtime refuses such a file; older voices record none.
+     */
+    fun madeForAnotherModel(data: ByteArray): Boolean {
+        val header = header(data)
+        val ext = Regex("\"model_ext\":\"([^\"]*)\"").find(header)?.groupValues?.get(1)
         val sig = Regex("\"sig\":\"([^\"]*)\"").find(header)?.groupValues?.get(1)
         val epoch = Regex("\"epoch\":\"([^\"]*)\"").find(header)?.groupValues?.get(1)
-        if (sig != null && epoch != null && "$sig@$epoch" != ENCODER) return false
-        return data.size.toLong() == 8 + headerSize + 512L * 125 * 4
+        val recorded = ext ?: if (sig != null && epoch != null) "$sig@$epoch" else return false
+        return recorded != ENCODER
     }
+
+    /** The voice [data] with a plain header, recording no encoder. The latents are untouched. */
+    fun withoutEncoderRecord(data: ByteArray): ByteArray {
+        val plain = """{"speaker_wavs":{"dtype":"F32","shape":[1,512,125],"data_offsets":[0,$LATENT_BYTES]}}"""
+        // Padded with spaces to a multiple of 8, as safetensors writers do.
+        val header = plain.padEnd((plain.length + 7) / 8 * 8).toByteArray(Charsets.UTF_8)
+        val size = ByteArray(8) { ((header.size.toLong() shr (8 * it)) and 0xff).toByte() }
+        return size + header + data.copyOfRange(data.size - LATENT_BYTES, data.size)
+    }
+
+    private fun header(data: ByteArray): String {
+        var headerSize = 0L
+        for (i in 7 downTo 0) headerSize = (headerSize shl 8) or (data[i].toLong() and 0xff)
+        return String(data, 8, headerSize.toInt(), Charsets.UTF_8).filterNot { it.isWhitespace() }
+    }
+
+    private const val LATENT_BYTES = 512 * 125 * 4
 }

@@ -1,5 +1,6 @@
 package io.github.vrivrixd.phonon
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,10 +24,18 @@ class ImportedVoicesTest {
         assertTrue(ImportedVoices.isVoiceFile(safetensors(header, 256000)))
     }
 
-    @Test fun aVoiceMadeForAnotherModelIsRefused() {
-        fun header(sig: String) = voiceHeader.dropLast(1) + ""","__metadata__":{"sig":"$sig","epoch":"300"}}"""
-        assertTrue(ImportedVoices.isVoiceFile(safetensors(header("ba7a5a45"), 256000)))
-        assertFalse(ImportedVoices.isVoiceFile(safetensors(header("12345678"), 256000)))
+    @Test fun aVoiceMadeForAnotherModelIsTakenWithoutItsRecord() {
+        fun header(sig: String, epoch: String) = voiceHeader.dropLast(1) + ""","__metadata__":{"sig":"$sig","epoch":"$epoch"}}"""
+        assertFalse(ImportedVoices.madeForAnotherModel(safetensors(header("ba7a5a45", "300"), 256000)))
+        assertFalse(ImportedVoices.madeForAnotherModel(safetensors(voiceHeader, 256000)))
+        val other = safetensors(header("418f693b", "110"), 256000).also { it[it.size - 1] = 7 }
+        assertTrue(ImportedVoices.isVoiceFile(other))
+        assertTrue(ImportedVoices.madeForAnotherModel(other))
+        val plain = ImportedVoices.withoutEncoderRecord(other)
+        assertTrue(ImportedVoices.isVoiceFile(plain))
+        assertFalse(ImportedVoices.madeForAnotherModel(plain))
+        assertEquals(7.toByte(), plain.last())
+        assertEquals(0, (plain.size - 8 - 256000) % 8)
     }
 
     @Test fun otherFilesAreRefused() {

@@ -39,11 +39,16 @@ class PauseFilterTest {
         for (mode in PauseLength.entries) assertEquals(460 * ms, render(mode, 60).size)
     }
 
-    @Test fun theBoostRaisesQuietSoundAndNeverClips() {
-        assertEquals(0.3f, AudioPipeline.boosted(0.2f), 1e-6f)
-        assertEquals(-0.3f, AudioPipeline.boosted(-0.2f), 1e-6f)
-        assertTrue(AudioPipeline.boosted(1f) < 0.95f)
-        assertTrue(AudioPipeline.boosted(0.9f) < AudioPipeline.boosted(1f))
-        assertArrayEquals(floatArrayOf(0f), floatArrayOf(AudioPipeline.boosted(0f)), 0f)
+    @Test fun aLowerVolumeIsPlainScaling() {
+        assertEquals(0.1f, AudioPipeline.louder(0.2f, 0.5f), 1e-6f)
+        assertEquals(0.5f, AudioPipeline.louder(1f, 0.5f), 1e-6f)
+    }
+
+    @Test fun aHigherVolumeRaisesQuietSoundAndNeverClips() {
+        assertEquals(0.3f, AudioPipeline.louder(0.2f, 1.5f), 1e-6f)
+        assertEquals(-0.3f, AudioPipeline.louder(-0.2f, 1.5f), 1e-6f)
+        assertTrue(AudioPipeline.louder(1f, 1.5f) < 0.95f)
+        assertTrue(AudioPipeline.louder(0.9f, 1.5f) < AudioPipeline.louder(1f, 1.5f))
+        assertArrayEquals(floatArrayOf(0f), floatArrayOf(AudioPipeline.louder(0f, 1.5f)), 0f)
     }
 }

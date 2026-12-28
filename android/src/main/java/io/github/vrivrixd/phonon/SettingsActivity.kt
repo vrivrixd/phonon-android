@@ -1,67 +1,48 @@
 package io.github.vrivrixd.phonon
 
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
-import android.view.View
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
+import android.util.Log
 import android.widget.Button
-import android.widget.CheckBox
-import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
-import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.Locale
 
-/** The engine's settings, built from plain widgets so TalkBack reads them all. */
-class SettingsActivity : Activity() {
-    private lateinit var status: TextView
-    private lateinit var column: LinearLayout
+/** The engine's settings, under More options on the main screen. Every change applies at once. */
+class SettingsActivity : AppCompatActivity() {
+    private lateinit var column: Column
     private lateinit var batteryButton: Button
-    private lateinit var updates: UpdateManager
-    private val voiceRows = ArrayList<VoiceRow>()
     private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var pad = 0
-    private val poll = Runnable { refresh() }
-    private val reconnect = Runnable {
-        connect()
-        refresh()
+    private val reconnect = Runnable { connect() }
+
+    private val importer = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importDictionary(uri)
+    }
+    private val exporter = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) exportDictionary(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pad = (16 * resources.displayMetrics.density).toInt()
-        column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
-        }
-        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(column) })
+        column = Column(this)
+        screen(ScrollView(this).apply { addView(column.view) }, up = true)
 
-        heading(R.string.engine_status)
-        status = text("")
-        status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-
-        heading(R.string.default_voices)
-        text(getString(R.string.default_voices_help))
-        for (lang in Voices.languagesFor(Locale.getDefault().language)) voiceRows += VoiceRow(lang)
-        button(getString(R.string.manage_voices)) { startActivity(Intent(this, VoiceManagerActivity::class.java)) }
-
-        heading(R.string.speech)
-        val boosts = listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
-        choice(
-            getString(R.string.speed_boost), boosts.map { "${fmt(it)}x" },
-            boosts.indexOfFirst { it == Prefs.speedBoost(this) }.coerceAtLeast(0),
-        ) { Prefs.setSpeedBoost(this, boosts[it]) }
+        column.heading(R.string.speech)
+        // Each a check box, then the value it holds the voice at, whatever apps and the system ask.
+        forced(R.string.force_speed, R.string.forced_speed, (5..40).map { it * 10 },
+            Prefs.forceSpeed(this), Prefs.forcedSpeed(this), { Prefs.setForceSpeed(this, it) }, { Prefs.setForcedSpeed(this, it) })
+        forced(R.string.force_pitch, R.string.forced_pitch, (5..20).map { it * 10 },
+            Prefs.forcePitch(this), Prefs.forcedPitch(this), { Prefs.setForcePitch(this, it) }, { Prefs.setForcedPitch(this, it) })
+        forced(R.string.force_volume, R.string.forced_volume, (1..20).map { it * 10 },
+            Prefs.forceVolume(this), Prefs.forcedVolume(this), { Prefs.setForceVolume(this, it) }, { Prefs.setForcedVolume(this, it) })
 
         // 0 to 3 in steps of 0.2, the least expressive first. -1 stands for the model's own default
         // (0.8), which is also the default here.
@@ -75,28 +56,56 @@ class SettingsActivity : Activity() {
             }
         }
         val savedTemp = Prefs.temperature(this)
-        choice(
+        column.choice(
             getString(R.string.expressiveness), tempLabels,
             temps.indexOfFirst { it == savedTemp }.takeIf { it >= 0 } ?: temps.indexOf(-1f),
         ) { Prefs.setTemperature(this, temps[it]) }
 
         val pauses = listOf(PauseLength.SHORTER, PauseLength.DEFAULT, PauseLength.LONGER)
-        choice(
+        column.choice(
             getString(R.string.pause_length),
             listOf(R.string.pause_shorter, R.string.pause_default, R.string.pause_longer).map { getString(it) },
             pauses.indexOf(Prefs.pauseLength(this)),
         ) { Prefs.setPauseLength(this, pauses[it]) }
 
-        column.addView(CheckBox(this).apply {
-            setText(R.string.volume_boost)
-            isChecked = Prefs.volumeBoost(this@SettingsActivity)
-            setOnCheckedChangeListener { _, on -> Prefs.setVolumeBoost(this@SettingsActivity, on) }
-        }, MATCH_PARENT, WRAP_CONTENT)
+        val levels = PunctuationLevel.entries
+        column.choice(
+            getString(R.string.punctuation),
+            listOf(R.string.punct_none, R.string.punct_some, R.string.punct_most, R.string.punct_all).map { getString(it) },
+            levels.indexOf(Prefs.punctuation(this)),
+        ) { Prefs.setPunctuation(this, levels[it]) }
 
-        heading(R.string.performance)
+        val groupings = NumberGrouping.entries
+        column.choice(
+            getString(R.string.numbers),
+            listOf(R.string.numbers_none, R.string.numbers_digits, R.string.numbers_pairs, R.string.numbers_triples, R.string.numbers_quads)
+                .map { getString(it) },
+            groupings.indexOf(Prefs.numberGrouping(this)),
+        ) { Prefs.setNumberGrouping(this, groupings[it]) }
+        column.check(R.string.numbers_as_words, Prefs.numbersAsWords(this)) { Prefs.setNumbersAsWords(this, it) }
+
+        column.heading(R.string.user_dictionary)
+        column.check(R.string.dictionary_enabled, Prefs.dictionaryEnabled(this)) { Prefs.setDictionaryEnabled(this, it) }
+        column.button(getString(R.string.dictionary_list)) { startActivity(Intent(this, DictionaryActivity::class.java)) }
+        column.button(getString(R.string.dictionary_import)) {
+            try {
+                importer.launch(arrayOf("*/*"))
+            } catch (e: ActivityNotFoundException) {
+                toast(R.string.no_file_picker)
+            }
+        }
+        column.button(getString(R.string.dictionary_export)) {
+            try {
+                exporter.launch(DICT_NAME)
+            } catch (e: ActivityNotFoundException) {
+                toast(R.string.no_file_picker)
+            }
+        }
+
+        column.heading(R.string.performance)
         val cores = Runtime.getRuntime().availableProcessors()
         val threads = (1..minOf(8, cores)).toList()
-        choice(
+        column.choice(
             getString(R.string.threads, cores), threads.map { it.toString() },
             threads.indexOf(Prefs.threads(this)).coerceAtLeast(0),
         ) { i ->
@@ -106,67 +115,95 @@ class SettingsActivity : Activity() {
             }
         }
 
-        text(getString(R.string.battery_help))
-        batteryButton = button("") { openBatterySettings() }
+        column.text(getString(R.string.battery_help))
+        batteryButton = column.button("") { openBatterySettings() }
 
-        heading(R.string.system)
-        button(getString(R.string.open_tts_settings)) { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
-
-        heading(R.string.about)
-        text(getString(R.string.about_text, packageManager.getPackageInfo(packageName, 0).versionName))
-        if (Voices.hasContributed(this)) text(getString(R.string.about_contributed))
+        column.heading(R.string.system)
+        column.button(getString(R.string.open_tts_settings)) { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
 
         connect()
-        updates = UpdateManager(this)
-        updates.checkOnStart()
     }
 
     // Binding to the engine also starts it, and with it the model's loading.
     private fun connect() {
-        tts = TextToSpeech(this, { ttsReady = it == TextToSpeech.SUCCESS }, packageName)
+        tts = TextToSpeech(this, {}, packageName)
     }
 
     override fun onResume() {
         super.onResume()
-        updates.onResume()
-        // Voices may have been added, renamed or removed on the extra voices screen.
-        voiceRows.forEach { it.reload() }
         batteryButton.setText(if (batteryExempt()) R.string.battery_exempt else R.string.battery_disable)
-        refresh()
     }
 
     override fun onDestroy() {
-        updates.release()
-        status.removeCallbacks(poll)
-        status.removeCallbacks(reconnect)
+        column.view.removeCallbacks(reconnect)
         tts?.shutdown()
         super.onDestroy()
     }
 
-    private fun refresh() {
-        status.removeCallbacks(poll)
-        val app = applicationContext
-        // Off the main thread: this may have to wait for the engine's process to start.
-        Thread {
-            val reply = EngineProvider.call(app, EngineProvider.STATUS) ?: Bundle()
-            runOnUiThread { if (!isDestroyed) show(reply) }
-        }.start()
+    /** A check box, then its value, which can only be changed while the box is checked. */
+    private fun forced(
+        check: Int, label: Int, values: List<Int>, on: Boolean, value: Int,
+        setOn: (Boolean) -> Unit, setValue: (Int) -> Unit,
+    ) {
+        val box = column.check(check, on) {}
+        val labels = values.map { if (it == 100) getString(R.string.percent_normal, it) else getString(R.string.percent, it) }
+        val spinner = column.choice(getString(label), labels, values.indexOf(value).takeIf { it >= 0 } ?: values.indexOf(100)) {
+            setValue(values[it])
+        }
+        spinner.isEnabled = on
+        box.setOnCheckedChangeListener { _, checked ->
+            setOn(checked)
+            spinner.isEnabled = checked
+        }
     }
 
-    private fun show(reply: Bundle) {
-        val state = reply.getString(EngineProvider.STATE)
-        val message = when (state) {
-            EngineProvider.EXTRACTING -> getString(R.string.status_extracting, reply.getString(EngineProvider.DETAIL))
-            EngineProvider.FAILED -> getString(R.string.status_failed, reply.getString(EngineProvider.DETAIL))
-            EngineProvider.READY -> getString(
-                R.string.status_ready, fmt(reply.getDouble(EngineProvider.SECONDS).toFloat()),
-                getString(if (reply.getBoolean(EngineProvider.OPTIMIZED)) R.string.library_fast else R.string.library_compat),
-            )
-            else -> getString(R.string.status_loading)
+    private fun importDictionary(uri: Uri) {
+        val found = try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+            SpeechDictionary.fromDic(bytes.toString(Charsets.UTF_8))
+        } catch (e: Exception) {
+            Log.w(TAG, "could not read the dictionary file", e)
+            emptyList()
         }
-        // Only on a change, so TalkBack does not repeat the live region.
-        if (status.text.toString() != message) status.text = message
-        if (state != EngineProvider.READY && state != EngineProvider.FAILED) status.postDelayed(poll, 700)
+        if (found.isEmpty()) {
+            toast(R.string.dictionary_import_none)
+            return
+        }
+        val current = SpeechDictionary.entries(this)
+        if (current.isEmpty()) {
+            saveImported(found, found.size)
+            return
+        }
+        // There is a list already: keep it and add to its end, or put the file's in its place.
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dictionary_import)
+            .setMessage(getString(R.string.dictionary_import_ask, found.size, current.size))
+            .setPositiveButton(R.string.dictionary_import_add) { _, _ -> saveImported(current + found, found.size) }
+            .setNeutralButton(R.string.dictionary_import_replace) { _, _ -> saveImported(found, found.size) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun saveImported(entries: List<DictionaryEntry>, imported: Int) {
+        try {
+            SpeechDictionary.save(this, entries)
+            Toast.makeText(this, getString(R.string.dictionary_imported, imported), Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Log.w(TAG, "could not save the imported dictionary", e)
+            toast(R.string.dictionary_file_failed)
+        }
+    }
+
+    private fun exportDictionary(uri: Uri) {
+        try {
+            val text = SpeechDictionary.toDic(SpeechDictionary.entries(this))
+            contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                ?: throw IllegalStateException("no output")
+            toast(R.string.dictionary_exported)
+        } catch (e: Exception) {
+            Log.w(TAG, "could not write the dictionary file", e)
+            toast(R.string.dictionary_file_failed)
+        }
     }
 
     private fun batteryExempt() =
@@ -186,97 +223,14 @@ class SettingsActivity : Activity() {
     private fun restartEngine() {
         tts?.shutdown()
         tts = null
-        ttsReady = false
-        status.removeCallbacks(poll)
-        status.text = getString(R.string.status_loading)
         val app = applicationContext
         Thread { EngineProvider.call(app, EngineProvider.RESTART) }.start()
-        status.removeCallbacks(reconnect)
-        status.postDelayed(reconnect, 1000)
+        column.view.removeCallbacks(reconnect)
+        column.view.postDelayed(reconnect, 1000)
     }
 
-    /** One language's default voice, with a button to hear it. Reloads when voices are added or removed. */
-    private inner class VoiceRow(private val lang: String) {
-        private var voices = Voices.forLanguage(this@SettingsActivity, lang)
-        private val spinner: Spinner
-
-        init {
-            val display = Locale.getDefault()
-            val langName = Locale(lang).getDisplayLanguage(display).replaceFirstChar { it.titlecase(display) }
-            spinner = choice(langName, labels(), selected()) { position ->
-                voices.getOrNull(position)?.let { Prefs.setDefaultVoice(this@SettingsActivity, lang, it.id) }
-            }
-            button(getString(R.string.listen_default, langName)) {
-                Voices.defaultFor(this@SettingsActivity, lang, "")?.let { speakVoice(it) }
-            }
-        }
-
-        fun reload() {
-            voices = Voices.forLanguage(this@SettingsActivity, lang)
-            spinner.adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_dropdown_item, labels())
-            spinner.setSelection(selected(), false)
-        }
-
-        private fun selected() = voices.indexOf(Voices.defaultFor(this@SettingsActivity, lang, "")).coerceAtLeast(0)
-
-        private fun labels() = voices.map { v ->
-            val region = if (v.character) getString(R.string.character_voice) else v.locale.getDisplayCountry(Locale.getDefault())
-            if (v.imported) "${v.name} ($region, ${getString(R.string.added_voice)})" else "${v.name} ($region)"
-        }
-    }
-
-    /** Speak the sample sentence of [voice]'s language in that voice. */
-    private fun speakVoice(voice: CatalogVoice) {
-        val engine = tts
-        if (engine == null || !ttsReady) {
-            status.text = getString(R.string.engine_starting)
-            return
-        }
-        val sample = DataActivity.SAMPLES[voice.lang] ?: return
-        engine.voices?.firstOrNull { it.name == voice.androidName }?.let { engine.voice = it }
-        engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "sample")
-    }
-
-
-    private fun heading(label: Int) = TextView(this).apply {
-        setText(label)
-        textSize = 20f
-        setPadding(0, pad, 0, pad / 2)
-        if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-        column.addView(this, MATCH_PARENT, WRAP_CONTENT)
-    }
-
-    private fun text(label: String) = TextView(this).apply {
-        text = label
-        setPadding(0, 0, 0, pad / 2)
-        column.addView(this, MATCH_PARENT, WRAP_CONTENT)
-    }
-
-    private fun button(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        setOnClickListener { action() }
-        column.addView(this, MATCH_PARENT, WRAP_CONTENT)
-    }
-
-    private fun choice(label: String, options: List<String>, selected: Int, onChange: (Int) -> Unit): Spinner {
-        val title = TextView(this).apply { text = label; setPadding(0, pad / 2, 0, 0) }
-        val spinner = Spinner(this).apply {
-            id = View.generateViewId()
-            adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_dropdown_item, options)
-            setSelection(selected, false)
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = onChange(position)
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-            }
-        }
-        title.labelFor = spinner.id
-        column.addView(title, MATCH_PARENT, WRAP_CONTENT)
-        column.addView(spinner, MATCH_PARENT, WRAP_CONTENT)
-        return spinner
-    }
-
-    private fun fmt(v: Float): String {
-        val s = String.format(Locale.getDefault(), "%.2f", v)
-        return s.trimEnd('0').trimEnd(',', '.')
+    private companion object {
+        const val TAG = "PhononSettings"
+        const val DICT_NAME = "phonon.dic"
     }
 }

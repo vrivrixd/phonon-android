@@ -1,7 +1,8 @@
 package io.github.vrivrixd.phonon
 
 import android.app.Activity
-import android.app.AlertDialog
+import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -101,7 +102,7 @@ class UpdateManager(private val activity: Activity) {
             folder().deleteRecursively()
             return
         }
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.update_title)
             .setMessage(
                 activity.getString(
@@ -198,7 +199,7 @@ class UpdateManager(private val activity: Activity) {
         }
         bar = progress
         percentText = label
-        dialog = AlertDialog.Builder(activity)
+        dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.update_download_title)
             .setView(content)
             .setCancelable(false)
@@ -241,7 +242,7 @@ class UpdateManager(private val activity: Activity) {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || activity.packageManager.canRequestPackageInstalls()
 
     private fun askPermission(release: Release) {
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.update_permission_title)
             .setMessage(R.string.update_permission_body)
             .setPositiveButton(R.string.update_permission_action) { _, _ ->

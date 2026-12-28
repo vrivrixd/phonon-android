@@ -50,7 +50,7 @@ index 9684469..8b44a07 100644
      pub fn set_language(&mut self, lang: &str) -> Result<(), String> {
          self.normalize = lang.parse::<Normalize>().map_err(|e| e.to_string())?;
 diff --git a/ptts-ffi/src/lib.rs b/ptts-ffi/src/lib.rs
-index 1ed1124..7dd9c61 100644
+index bf2531f..bf53ae9 100644
 --- a/ptts-ffi/src/lib.rs
 +++ b/ptts-ffi/src/lib.rs
 @@ -27,6 +27,8 @@ mod cpu;
@@ -62,8 +62,8 @@ index 1ed1124..7dd9c61 100644
  
  /// Where the flow LM runs. Only `PTTS_UNIT_CPU` exists off Apple.
  pub const PTTS_UNIT_CPU: u32 = 0;
-@@ -230,6 +232,37 @@ pub unsafe extern "C" fn ptts_add_voice(
-     }
+@@ -229,6 +231,37 @@ pub unsafe extern "C" fn ptts_add_voice(
+     setter_result(&mut h.last_error, r)
  }
  
 +/// Add every voice of the encrypted pack in `pack`, as `ptts_add_voice` adds one. `certificate` is

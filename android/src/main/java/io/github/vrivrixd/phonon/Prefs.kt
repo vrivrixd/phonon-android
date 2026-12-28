@@ -56,10 +56,6 @@ object Prefs {
     fun defaultVoice(context: Context, lang: String): String? = get(context, "voice_$lang")
     fun setDefaultVoice(context: Context, lang: String, voice: String) = set(context, "voice_$lang", voice)
 
-    /** Extra speed on top of the system rate, as Sonic speed. */
-    fun speedBoost(context: Context): Float = get(context, "speed_boost")?.toFloatOrNull() ?: 1.0f
-    fun setSpeedBoost(context: Context, value: Float) = set(context, "speed_boost", value)
-
     /** Sampling temperature; negative means the model's own default. */
     fun temperature(context: Context): Float = get(context, "temperature")?.toFloatOrNull() ?: -1f
     fun setTemperature(context: Context, value: Float) = set(context, "temperature", value)
@@ -69,9 +65,37 @@ object Prefs {
         PauseLength.entries.firstOrNull { it.name == get(context, "pause_length") } ?: PauseLength.DEFAULT
     fun setPauseLength(context: Context, value: PauseLength) = set(context, "pause_length", value.name)
 
-    /** Louder speech, with the loudest peaks softened. */
-    fun volumeBoost(context: Context): Boolean = get(context, "volume_boost") == "true"
-    fun setVolumeBoost(context: Context, value: Boolean) = set(context, "volume_boost", value)
+    /** Which symbols are read by name. NVDA's default, "some", unless chosen. */
+    fun punctuation(context: Context): PunctuationLevel =
+        PunctuationLevel.entries.firstOrNull { it.name == get(context, "punctuation") } ?: PunctuationLevel.SOME
+    fun setPunctuation(context: Context, value: PunctuationLevel) = set(context, "punctuation", value.name)
+
+    /** How digits are split before reading. The model's own way unless chosen. */
+    fun numberGrouping(context: Context): NumberGrouping =
+        NumberGrouping.entries.firstOrNull { it.name == get(context, "number_grouping") } ?: NumberGrouping.NONE
+    fun setNumberGrouping(context: Context, value: NumberGrouping) = set(context, "number_grouping", value.name)
+
+    /** Numbers written out in words before the model sees them, for when it reads them wrong. */
+    fun numbersAsWords(context: Context): Boolean = get(context, "numbers_as_words") == "true"
+    fun setNumbersAsWords(context: Context, value: Boolean) = set(context, "numbers_as_words", value)
+
+    /** Speed, pitch and volume, in percent, used instead of what apps and the system ask for. */
+    fun forceSpeed(context: Context): Boolean = get(context, "force_speed") == "true"
+    fun setForceSpeed(context: Context, value: Boolean) = set(context, "force_speed", value)
+    fun forcedSpeed(context: Context): Int = get(context, "forced_speed")?.toIntOrNull() ?: 100
+    fun setForcedSpeed(context: Context, value: Int) = set(context, "forced_speed", value)
+    fun forcePitch(context: Context): Boolean = get(context, "force_pitch") == "true"
+    fun setForcePitch(context: Context, value: Boolean) = set(context, "force_pitch", value)
+    fun forcedPitch(context: Context): Int = get(context, "forced_pitch")?.toIntOrNull() ?: 100
+    fun setForcedPitch(context: Context, value: Int) = set(context, "forced_pitch", value)
+    fun forceVolume(context: Context): Boolean = get(context, "force_volume") == "true"
+    fun setForceVolume(context: Context, value: Boolean) = set(context, "force_volume", value)
+    fun forcedVolume(context: Context): Int = get(context, "forced_volume")?.toIntOrNull() ?: 100
+    fun setForcedVolume(context: Context, value: Int) = set(context, "forced_volume", value)
+
+    /** Whether the speech dictionary applies. On unless turned off. */
+    fun dictionaryEnabled(context: Context): Boolean = get(context, "dictionary_enabled") != "false"
+    fun setDictionaryEnabled(context: Context, value: Boolean) = set(context, "dictionary_enabled", value)
 
     /** CPU threads the runtime uses. Read once, when the engine's process loads the model. */
     fun threads(context: Context): Int = get(context, "threads")?.toIntOrNull() ?: defaultThreads()

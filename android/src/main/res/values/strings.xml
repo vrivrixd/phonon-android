@@ -2,23 +2,11 @@
 <resources>
     <string name="app_name" translatable="false">Phonon</string>
 
-    <string name="engine_status">Engine status</string>
-    <string name="status_loading">Loading the voice model…</string>
-    <string name="status_extracting">Preparing the model for first use: %1$s</string>
-    <string name="status_failed">Could not load the model: %1$s</string>
-    <string name="status_ready">Ready. Model loaded in %1$s seconds. Library: %2$s.</string>
-    <string name="library_fast">optimized (ARMv8.2)</string>
-    <string name="library_compat">compatible</string>
     <string name="engine_starting">The engine is still starting. Try again in a few seconds.</string>
-
-    <string name="default_voices">Default voice for each language</string>
-    <string name="default_voices_help">Used when an app (TalkBack, for example) does not pick a specific voice.</string>
     <string name="character_voice">character</string>
-    <string name="listen_default">Listen to default voice: %1$s</string>
 
     <string name="speech">Speech</string>
-    <string name="speed_boost">Extra speed (multiplies the system speech rate)</string>
-    <string name="expressiveness">Expressiveness (sampling temperature)</string>
+    <string name="expressiveness">Expressiveness</string>
     <string name="temp_default">%1$s (model default)</string>
     <string name="temp_recommended">%1$s (recommended)</string>
 
@@ -44,7 +32,7 @@
     <string name="update_percent" translatable="false">%1$d%%</string>
     <string name="speech_channel">Speech</string>
     <string name="speech_notification">Making speech</string>
-    <string name="manage_voices">Manage extra voices</string>
+    <string name="manage_voices">Manage voices</string>
     <string name="manage_title">Extra voices</string>
     <string name="add_voice">Add voice</string>
     <string name="no_extra_voices">No extra voices yet. Use Add voice to choose a Phonon voice file (.safetensors).</string>
@@ -63,7 +51,69 @@
     <string name="pause_shorter">Shorter</string>
     <string name="pause_default">Default</string>
     <string name="pause_longer">Longer</string>
-    <string name="volume_boost">Volume boost</string>
     <string name="listen">Listen</string>
     <string name="change_language">Change language</string>
+    <string name="dictionary_empty">No entries yet. Use Add entry to say how a word should be read.</string>
+    <string name="add_entry">Add entry</string>
+    <string name="edit_entry">Edit entry</string>
+    <string name="edit">Edit</string>
+    <string name="entry_original">Original text</string>
+    <string name="entry_replacement">Read as</string>
+    <string name="entry_case">Match case</string>
+    <string name="entry_type">Where it matches</string>
+    <string name="type_word">Whole word only</string>
+    <string name="type_anywhere">Anywhere, even inside words</string>
+    <string name="type_regex">Regular expression</string>
+    <string name="entry_row">%1$s, read as %2$s</string>
+    <string name="entry_row_silent">%1$s, not read</string>
+    <string name="entry_delete_confirm">Delete the entry %1$s?</string>
+    <string name="entry_needs_original">Type the original text.</string>
+    <string name="entry_bad_regex">This regular expression is not valid.</string>
+    <string name="punctuation">Punctuation and symbol reading</string>
+    <string name="punct_none">None</string>
+    <string name="punct_some">Some</string>
+    <string name="punct_most">Most</string>
+    <string name="punct_all">All</string>
+    <string name="menu_settings">Settings</string>
+    <string name="navigate_up">Navigate up</string>
+    <string name="about_source">Source code on GitHub</string>
+    <string name="no_browser">No browser to open the link.</string>
+    <string name="test">Test</string>
+    <string name="test_voice">Test, %1$s</string>
+    <string name="numbers">Number processing</string>
+    <string name="numbers_none">None</string>
+    <string name="numbers_digits">Digits (1 2 3)</string>
+    <string name="numbers_pairs">Pairs (12 34)</string>
+    <string name="numbers_triples">Groups of three (123 456)</string>
+    <string name="numbers_quads">Groups of four (1234 5678)</string>
+    <string name="numbers_as_words">Read numbers as words (turn on if the voice reads numbers incorrectly)</string>
+    <string name="force_speed">Force speed</string>
+    <string name="forced_speed">Speed</string>
+    <string name="force_pitch">Force pitch</string>
+    <string name="forced_pitch">Pitch</string>
+    <string name="force_volume">Force volume</string>
+    <string name="forced_volume">Volume</string>
+    <string name="percent">%1$d%%</string>
+    <string name="percent_normal">%1$d%% (normal)</string>
+    <string name="user_dictionary">User dictionary</string>
+    <string name="dictionary_enabled">Use the dictionary</string>
+    <string name="dictionary_list">Word list</string>
+    <string name="dictionary_import">Import dictionary</string>
+    <string name="dictionary_export">Export dictionary</string>
+    <string name="dictionary_import_ask">The file has %1$d entries and your list has %2$d. Add the file\'s entries to the end of your list, or replace your list with them?</string>
+    <string name="dictionary_import_add">Add</string>
+    <string name="dictionary_import_replace">Replace</string>
+    <string name="dictionary_imported">%1$d entries imported.</string>
+    <string name="dictionary_import_none">No dictionary entries in this file. Choose an NVDA dictionary file (.dic).</string>
+    <string name="dictionary_exported">Dictionary exported.</string>
+    <string name="dictionary_file_failed">Could not use this file.</string>
+    <string name="no_file_picker">No app to choose files.</string>
+    <string name="entry_comment">Comment</string>
+    <string name="type_part">Part of a word</string>
+    <string name="type_start">Start of a word</string>
+    <string name="type_end">End of a word</string>
+    <string name="type_wildcards">Wildcards (* and ?)</string>
+    <string name="delete_all_entries">Delete all entries</string>
+    <string name="delete_all_confirm">Delete all %1$d entries of the dictionary?</string>
+    <string name="delete_all">Delete all</string>
 </resources>
