@@ -17,7 +17,7 @@
     <string name="open_tts_settings">Open Android text-to-speech settings</string>
 
     <string name="about">About</string>
-    <string name="about_text">Phonon for Android, version %1$s. Phonon engine by Gradium (gradium-ai/xn-ptts, MIT or Apache 2.0), based on Kyutai\'s Pocket TTS and Mimi. Gradium phonon-40m-multilingual model, CC BY-NC 4.0 license: non-commercial use only. Voices from the gradium/phonon-voices catalog, Apache 2.0. Speed and pitch by Sonic, by Bill Cox, Apache 2.0. Independent project, not affiliated with Gradium. All speech is generated on the device, without internet. Emoji names from Unicode CLDR, Unicode License. The app only goes online to look for updates on GitHub when it opens, and to download one if you agree.</string>
+    <string name="about_text">Phonon for Android, version %1$s.\nPhonon engine by Gradium (gradium-ai/xn-ptts, MIT or Apache 2.0), based on Kyutai\'s Pocket TTS and Mimi.\nGradium phonon-40m models (the multilingual one and one for each extra language), CC BY-NC 4.0 license: non-commercial use only.\nVoices from the gradium/phonon-voices catalog, Apache 2.0.\nSpeed and pitch by Sonic, by Bill Cox, Apache 2.0.\nEmoji and symbol names from Unicode CLDR, and number words and dates from ICU, Unicode License.\nIndependent project, not affiliated with Gradium.</string>
 
     <string name="battery_help">If speech stutters with the screen locked, the system may be limiting the engine to save battery.</string>
     <string name="battery_disable">Disable battery optimization for Phonon</string>
@@ -116,4 +116,25 @@
     <string name="delete_all_entries">Delete all entries</string>
     <string name="delete_all_confirm">Delete all %1$d entries of the dictionary?</string>
     <string name="delete_all">Delete all</string>
+    <string name="extra_languages">Extra languages</string>
+    <string name="extra_languages_help">Languages you can download for Phonon, each with its own voices.</string>
+    <string name="language_size">%1$s, %2$s</string>
+    <string name="language_installed">%1$s, downloaded, %2$s</string>
+    <string name="language_downloading">%1$s, downloading, %2$s of %3$s</string>
+    <string name="language_unpacking">%1$s, installing</string>
+    <string name="language_failed_network">%1$s, the download failed. Check your connection and try again.</string>
+    <string name="language_failed_space">%1$s, there is not enough free space.</string>
+    <string name="language_failed_damaged">%1$s, the downloaded file was damaged. Try again.</string>
+    <string name="language_ready">%1$s downloaded.</string>
+    <string name="language_download">Download</string>
+    <string name="language_cancel">Cancel download</string>
+    <string name="language_remove">Remove</string>
+    <string name="language_remove_confirm">Remove %1$s?</string>
+    <string name="time_style">Time reading in some languages</string>
+    <string name="time_example">%1$s read as %2$s</string>
+    <string name="add">Add</string>
+    <string name="open_unknown">Phonon cannot open this file. It opens Phonon voices (.safetensors) and NVDA dictionaries (.dic).</string>
+    <string name="open_with_phonon">Open with Phonon</string>
+    <string name="time_short">Hour and minutes only</string>
+    <string name="time_long">With the words hours and minutes</string>
 </resources>

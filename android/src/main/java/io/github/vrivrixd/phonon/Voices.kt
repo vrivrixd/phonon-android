@@ -19,17 +19,19 @@ data class CatalogVoice(
     val character: Boolean,
     val id: String = name,
     val imported: Boolean = false,
+    /** From a downloaded language's pack, spoken by that language's own model. */
+    val downloaded: Boolean = false,
 ) {
     /** The runtime's language code for text normalization. */
-    val lang: String get() = locale.language
+    val lang: String get() = Languages.code(locale.language) ?: locale.language
 
     /** The Android voice name, unique across all voices. */
     val androidName: String get() = "${locale.toLanguageTag()}-x-${id}"
 }
 
 object Voices {
-    /** The languages the model speaks and the runtime normalizes. */
-    val LANGUAGES = listOf("pt", "en", "es", "fr", "de")
+    /** The languages of the bundled multilingual model. */
+    val LANGUAGES = Languages.BUNDLED.map { it.code }
 
     /** What speaks when a language has no voices. */
     const val FALLBACK_LANGUAGE = "en"
@@ -38,13 +40,45 @@ object Voices {
     fun languagesFor(system: String): List<String> =
         (listOf(if (system in LANGUAGES) system else FALLBACK_LANGUAGE, FALLBACK_LANGUAGE) + LANGUAGES).distinct()
 
+    /** The downloaded languages, in the order of their names in [display]. */
+    fun extraLanguages(context: Context, display: Locale = Locale.getDefault()): List<String> =
+        installed(context).sortedBy { Languages.byCode(it)?.name(display)?.lowercase(display) }
+
+    /** Every language that can speak now: the bundled ones and the downloaded ones. */
+    fun available(context: Context): List<String> = LANGUAGES + installed(context)
+
+    private class Installed(val stamp: Long, val codes: List<String>)
+
+    @Volatile private var installedCache: Installed? = null
+
+    // The packs folder changes whenever a language is moved into place or removed.
+    private fun installed(context: Context): List<String> {
+        val stamp = LanguagePacks.root(context).lastModified()
+        installedCache?.takeIf { it.stamp == stamp }?.let { return it.codes }
+        return LanguagePacks.installedCodes(context).also { installedCache = Installed(stamp, it) }
+    }
+
+    /** Forget what was read about the downloaded languages. */
+    fun invalidate() {
+        installedCache = null
+    }
+
+    /** The voices of the downloaded languages. */
+    private fun downloadedVoices(context: Context): List<CatalogVoice> = installed(context).flatMap { code ->
+        val lang = Languages.byCode(code) ?: return@flatMap emptyList()
+        lang.pack?.voices.orEmpty().map { CatalogVoice(it, lang.locale, false, downloaded = true) }
+    }
+
     private const val DEFAULT_SUFFIX = "-x-default"
     private const val CONTRIBUTED = "contributed-voices.json"
 
     @Volatile private var cached: List<CatalogVoice>? = null
 
     /** Every voice: the bundled ones, then the ones the person added. */
-    fun all(context: Context): List<CatalogVoice> = catalog(context) + ImportedVoices.list(context)
+    fun all(context: Context): List<CatalogVoice> {
+        val languages = available(context)
+        return catalog(context) + downloadedVoices(context) + ImportedVoices.list(context).filter { it.lang in languages }
+    }
 
     private fun catalog(context: Context): List<CatalogVoice> = cached ?: synchronized(this) {
         cached ?: (read(context, "voices.json").orEmpty() + read(context, CONTRIBUTED).orEmpty()).also { cached = it }
@@ -66,9 +100,9 @@ object Voices {
     /** Whether this build carries the voices contributed for it. */
     fun hasContributed(context: Context): Boolean = read(context, CONTRIBUTED) != null
 
-    /** The regional locales of the bundled voices, the ones an added voice can speak. */
+    /** The regional locales of the bundled and downloaded voices, the ones an added voice can speak. */
     fun catalogLocales(context: Context): List<Locale> =
-        catalog(context).filter { !it.character }.map { it.locale }.distinct()
+        (catalog(context) + downloadedVoices(context)).filter { !it.character }.map { it.locale }.distinct()
 
     /**
      * The default voices, one per regional locale: what Android hands to apps that ask for a
@@ -93,20 +127,8 @@ object Voices {
         voices.firstOrNull { it.androidName == n } ?: voices.firstOrNull { it.imported && n.endsWith("-x-${it.id}") }
     }
 
-    /** A language as Android names it (two or three letters) to one of [LANGUAGES], or null. */
-    fun code(language: String?): String? {
-        if (language.isNullOrEmpty()) return null
-        val iso3 = when (language.lowercase(Locale.ROOT)) {
-            "fre" -> "fra"
-            "ger" -> "deu"
-            else -> try {
-                Locale.forLanguageTag(language).isO3Language
-            } catch (e: Exception) {
-                return null
-            }
-        }
-        return LANGUAGES.firstOrNull { Locale.forLanguageTag(it).isO3Language == iso3 }
-    }
+    /** A language as Android names it to one Phonon speaks, bundled or downloadable, or null. */
+    fun code(language: String?): String? = Languages.code(language)
 
     /** A country as Android names it (two or three letters) to ISO 3166 alpha-2, or "". */
     fun country(country: String?): String {

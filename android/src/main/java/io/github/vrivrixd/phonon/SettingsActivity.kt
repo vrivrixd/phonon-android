@@ -84,6 +84,22 @@ class SettingsActivity : AppCompatActivity() {
         ) { Prefs.setNumberGrouping(this, groupings[it]) }
         column.check(R.string.numbers_as_words, Prefs.numbersAsWords(this)) { Prefs.setNumbersAsWords(this, it) }
 
+        // Each way shown with the phone's time now, read as the app's language would.
+        val styles = TimeStyle.entries
+        val now = java.util.Calendar.getInstance()
+        val lang = Voices.code(resources.configuration.locales[0].language) ?: Voices.FALLBACK_LANGUAGE
+        val hour = now.get(java.util.Calendar.HOUR_OF_DAY)
+        // On the hour both ways read alike: the example takes a minute that shows the difference.
+        val minute = now.get(java.util.Calendar.MINUTE).takeIf { it != 0 } ?: 2
+        val clock = "%d:%02d".format(hour, minute)
+        column.choice(
+            getString(R.string.time_style),
+            // In English, Japanese and Korean both ways read alike: their names stand in for an example.
+            if (DateTime.hasStyles(lang)) styles.map { getString(R.string.time_example, clock, DateTime.time(hour, minute, lang, it)) }
+            else listOf(getString(R.string.time_short), getString(R.string.time_long)),
+            styles.indexOf(Prefs.timeStyle(this)),
+        ) { Prefs.setTimeStyle(this, styles[it]) }
+
         column.heading(R.string.user_dictionary)
         column.check(R.string.dictionary_enabled, Prefs.dictionaryEnabled(this)) { Prefs.setDictionaryEnabled(this, it) }
         column.button(getString(R.string.dictionary_list)) { startActivity(Intent(this, DictionaryActivity::class.java)) }
@@ -122,6 +138,8 @@ class SettingsActivity : AppCompatActivity() {
         column.button(getString(R.string.open_tts_settings)) { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
 
         connect()
+        // A .dic file opened from a file manager or shared from another app.
+        if (savedInstanceState == null) intent?.data?.let { importDictionary(it) }
     }
 
     // Binding to the engine also starts it, and with it the model's loading.
@@ -155,6 +173,11 @@ class SettingsActivity : AppCompatActivity() {
             setOn(checked)
             spinner.isEnabled = checked
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.data?.let { importDictionary(it) }
     }
 
     private fun importDictionary(uri: Uri) {

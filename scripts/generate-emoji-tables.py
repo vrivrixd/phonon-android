@@ -15,7 +15,7 @@ import urllib.request
 
 CLDR_TAG = "49.0.0"
 UNICODE_VERSION = "18.0.0"
-LANGUAGES = ["pt", "en", "es", "fr", "de"]
+LANGUAGES = ["pt", "en", "es", "fr", "de", "ar", "fi", "hi", "it", "ja", "ko", "nl", "no", "pl", "sv"]
 
 CLDR = f"https://raw.githubusercontent.com/unicode-org/cldr-json/{CLDR_TAG}/cldr-json"
 EMOJI_TEST = f"https://www.unicode.org/Public/{UNICODE_VERSION}/emoji/emoji-test.txt"

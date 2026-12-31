@@ -74,6 +74,6 @@ class NumbersTest {
     }
 
     @Test fun unknownLanguageFallsBackToEnglish() {
-        assertEquals("seven", p("7", words = true, lang = "it"))
+        assertEquals("seven", p("7", words = true, lang = "zh"))
     }
 }

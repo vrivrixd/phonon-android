@@ -49,7 +49,7 @@ class EmojiTableTest {
     }
 
     @Test fun everyBundledTableIsComplete() {
-        for (lang in Voices.LANGUAGES) {
+        for (lang in Languages.ALL.map { it.code }) {
             val lines = File("src/main/assets/emoji/$lang.tsv").readLines()
             assertEquals(lang, lines.size, lines.count { it.substringAfter('\t', "").isNotBlank() })
             val real = EmojiTable(lines.asSequence())

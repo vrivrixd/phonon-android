@@ -21,7 +21,7 @@ class SpellingTest {
     }
 
     @Test fun everyLanguageNamesEveryLetterAndDigit() {
-        for (lang in Voices.LANGUAGES) {
+        for (lang in Languages.ALL.map { it.code }) {
             for (c in ('a'..'z') + ('0'..'9')) assertNotNull("$lang $c", Spelling.name(c.toString(), lang))
         }
     }

@@ -15,7 +15,7 @@
     <string name="open_tts_settings">Abrir configurações de voz do Android</string>
 
     <string name="about">Sobre</string>
-    <string name="about_text">Phonon para Android, versão %1$s. Motor Phonon da Gradium (gradium-ai/xn-ptts, MIT ou Apache 2.0), baseado no Pocket TTS e no Mimi da Kyutai. Modelo phonon-40m-multilingual da Gradium, licença CC BY-NC 4.0: somente uso não comercial. Vozes do catálogo gradium/phonon-voices, Apache 2.0. Velocidade e tom pelo Sonic, de Bill Cox, Apache 2.0. Projeto independente, sem relação com a Gradium. Toda a fala é gerada no aparelho, sem internet. Nomes de emojis do Unicode CLDR, licença Unicode. O app só usa a internet para procurar atualizações no GitHub ao abrir, e para baixar uma se você aceitar.</string>
+    <string name="about_text">Phonon para Android, versão %1$s.\nMotor Phonon da Gradium (gradium-ai/xn-ptts, MIT ou Apache 2.0), baseado no Pocket TTS e no Mimi da Kyutai.\nModelos phonon-40m da Gradium (o multilíngue e um para cada idioma extra), licença CC BY-NC 4.0: somente uso não comercial.\nVozes do catálogo gradium/phonon-voices, Apache 2.0.\nVelocidade e tom pelo Sonic, de Bill Cox, Apache 2.0.\nNomes de emojis e símbolos do Unicode CLDR, e números por extenso e datas do ICU, Licença Unicode.\nProjeto independente, sem vínculo com a Gradium.</string>
 
     <string name="battery_help">Se a voz travar com a tela bloqueada, o sistema pode estar limitando o motor para economizar bateria.</string>
     <string name="battery_disable">Desativar a otimização de bateria para o Phonon</string>
@@ -113,4 +113,25 @@
     <string name="delete_all_entries">Excluir todas as entradas</string>
     <string name="delete_all_confirm">Excluir todas as %1$d entradas do dicionário?</string>
     <string name="delete_all">Excluir todas</string>
+    <string name="extra_languages">Idiomas extras</string>
+    <string name="extra_languages_help">Idiomas que você pode baixar para o Phonon, cada um com suas vozes.</string>
+    <string name="language_size">%1$s, %2$s</string>
+    <string name="language_installed">%1$s, baixado, %2$s</string>
+    <string name="language_downloading">%1$s, baixando, %2$s de %3$s</string>
+    <string name="language_unpacking">%1$s, instalando</string>
+    <string name="language_failed_network">%1$s, o download falhou. Verifique a conexão e tente de novo.</string>
+    <string name="language_failed_space">%1$s, não há espaço livre suficiente.</string>
+    <string name="language_failed_damaged">%1$s, o arquivo baixado veio danificado. Tente de novo.</string>
+    <string name="language_ready">%1$s baixado.</string>
+    <string name="language_download">Baixar</string>
+    <string name="language_cancel">Cancelar download</string>
+    <string name="language_remove">Remover</string>
+    <string name="language_remove_confirm">Remover %1$s?</string>
+    <string name="time_style">Leitura de horas em alguns idiomas</string>
+    <string name="time_example">%1$s lido como %2$s</string>
+    <string name="add">Adicionar</string>
+    <string name="open_unknown">O Phonon não abre este arquivo. Ele abre vozes do Phonon (.safetensors) e dicionários do NVDA (.dic).</string>
+    <string name="open_with_phonon">Abrir com o Phonon</string>
+    <string name="time_short">Só hora e minutos</string>
+    <string name="time_long">Com as palavras horas e minutos</string>
 </resources>

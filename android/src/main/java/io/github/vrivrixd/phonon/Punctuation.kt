@@ -11,7 +11,8 @@ enum class PunctuationLevel { NONE, SOME, MOST, ALL }
  *
  * Numbers, amounts, dates, times, codes, e-mail addresses and links are left as written: the
  * runtime reads those in context ("R$ 10,50", "27/12", "50%"), better than symbol names would.
- * The names here were written for this app.
+ * The names of the five bundled languages were written for this app; the downloaded languages'
+ * come from Unicode CLDR (SymbolNames.kt).
  */
 object Punctuation {
     private enum class Keep { NEVER, ALWAYS, NOREP }
@@ -109,10 +110,15 @@ object Punctuation {
     /** The name of the symbol [text], when it is a single symbol, as when moving by character. */
     fun name(text: String, lang: String): String? {
         val c = text.singleOrNull() ?: return null
-        return symbols[c]?.let { nameOf(it, lang) }
+        return symbols[c]?.let { nameOf(it, c, lang) }
     }
 
-    private fun nameOf(symbol: Symbol, lang: String) = symbol.names[LANGS.indexOf(lang).takeIf { it >= 0 } ?: 1]
+    private fun nameOf(symbol: Symbol, c: Char, lang: String): String {
+        val i = LANGS.indexOf(lang)
+        if (i >= 0) return symbol.names[i]
+        // The downloaded languages' names come from CLDR, in SymbolNames.kt.
+        return SYMBOL_NAMES[lang]?.get(c) ?: symbol.names[1]
+    }
 
     /** [text] with its symbols read as [level] asks, in [lang]. */
     fun process(text: String, lang: String, level: PunctuationLevel): String {
@@ -164,28 +170,28 @@ object Punctuation {
                 run >= REPEAT -> {
                     val text = part.substring(i, i + run)
                     when {
-                        level >= symbol.level -> out.append(' ').append(run).append(' ').append(nameOf(symbol, lang)).append(' ')
+                        level >= symbol.level -> out.append(' ').append(run).append(' ').append(nameOf(symbol, c, lang)).append(' ')
                         symbol.keep != Keep.NEVER -> out.append(text)
                         else -> out.append(' ')
                     }
                     i += run
                 }
                 c == '.' && run == 3 -> {
-                    one(symbols.getValue(ELLIPSIS), "...", lang, level, out)
+                    one(symbols.getValue(ELLIPSIS), ELLIPSIS, "...", lang, level, out)
                     i += 3
                 }
                 else -> {
-                    one(symbol, c.toString(), lang, level, out)
+                    one(symbol, c, c.toString(), lang, level, out)
                     i++
                 }
             }
         }
     }
 
-    private fun one(symbol: Symbol, text: String, lang: String, level: PunctuationLevel, out: StringBuilder) {
+    private fun one(symbol: Symbol, c: Char, text: String, lang: String, level: PunctuationLevel, out: StringBuilder) {
         val spoken = level >= symbol.level
         val suffix = if (symbol.keep == Keep.ALWAYS || (symbol.keep == Keep.NOREP && !spoken)) text else " "
-        if (spoken) out.append(' ').append(nameOf(symbol, lang))
+        if (spoken) out.append(' ').append(nameOf(symbol, c, lang))
         out.append(suffix)
     }
 }

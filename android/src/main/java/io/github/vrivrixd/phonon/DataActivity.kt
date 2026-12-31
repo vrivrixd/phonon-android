@@ -8,7 +8,7 @@ import java.util.Locale
 
 /**
  * The two questions the system settings ask an engine without binding to it: which languages
- * are installed (all of them: the model ships in the APK), and what to say for "Play".
+ * are installed (the five of the APK and the downloaded ones), and what to say for "Play".
  */
 class DataActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -16,8 +16,8 @@ class DataActivity : Activity() {
         when (intent.action) {
             TextToSpeech.Engine.ACTION_CHECK_TTS_DATA -> {
                 val available = ArrayList<String>()
-                for (lang in Voices.LANGUAGES) {
-                    val iso3 = Locale(lang).isO3Language
+                for (lang in Voices.available(this)) {
+                    val iso3 = Languages.androidLocale(lang).isO3Language
                     available += iso3
                     for (country in Voices.countries(this, lang)) available += "$iso3-${Locale("", country).isO3Country}"
                 }
@@ -45,6 +45,16 @@ class DataActivity : Activity() {
             "es" to "¡Hola! Esta es la voz de Phonon, funcionando en tu Android.",
             "fr" to "Bonjour ! Voici la voix de Phonon, directement sur votre Android.",
             "de" to "Hallo! Das ist Phonon, direkt auf deinem Android-Telefon.",
+            "ar" to "مرحبًا! هذا هو صوت فونون، يعمل مباشرة على هاتف أندرويد الخاص بك.",
+            "fi" to "Hei! Tämä on Phononin ääni, suoraan Android-puhelimessasi.",
+            "hi" to "नमस्ते! यह फ़ोनॉन की आवाज़ है, सीधे आपके एंड्रॉयड फ़ोन पर।",
+            "it" to "Ciao! Questa è la voce di Phonon, direttamente sul tuo Android.",
+            "ja" to "こんにちは！これはフォノンの声です。あなたのアンドロイドで直接動いています。",
+            "ko" to "안녕하세요! 안드로이드 휴대폰에서 바로 작동하는 포논의 목소리입니다.",
+            "nl" to "Hallo! Dit is de stem van Phonon, rechtstreeks op je Android-telefoon.",
+            "no" to "Hei! Dette er Phonon, som snakker rett på Android-telefonen din.",
+            "pl" to "Cześć! To jest głos Phonon, działający bezpośrednio na Twoim Androidzie.",
+            "sv" to "Hej! Det här är Phonons röst, direkt i din Android-telefon.",
         )
     }
 }

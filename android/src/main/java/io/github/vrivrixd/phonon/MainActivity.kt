@@ -7,6 +7,9 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.ScrollView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatSpinner
@@ -14,8 +17,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.Locale
 
 /**
- * The main screen: each language's default voice and a button to try it. Everything else is under
- * More options: managing voices, settings and about.
+ * The main screen: each language's default voice and a button to try it, the five that come with
+ * the app first, then the downloaded ones. Everything else is under More options: managing voices,
+ * extra languages, settings and about.
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var column: Column
@@ -30,6 +34,9 @@ class MainActivity : AppCompatActivity() {
         screen(ScrollView(this).apply { addView(column.view) }, up = false)
 
         for (lang in Voices.languagesFor(Locale.getDefault().language)) voiceRows += VoiceRow(lang)
+        // The downloaded languages go below, in rows of their own, rebuilt when that list changes.
+        extraStart = column.view.childCount
+        showExtras()
 
         // Binding to the engine also starts it, and with it the model's loading.
         tts = TextToSpeech(this, { ttsReady = it == TextToSpeech.SUCCESS }, packageName)
@@ -40,8 +47,20 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updates.onResume()
+        if (Voices.extraLanguages(this) != shownExtras) showExtras()
         // Voices may have been added, renamed or removed on the extra voices screen.
         voiceRows.forEach { it.reload() }
+    }
+
+    private var extraStart = 0
+    private var shownExtras: List<String> = emptyList()
+
+    private fun showExtras() {
+        val view = column.view
+        while (view.childCount > extraStart) view.removeViewAt(extraStart)
+        voiceRows.removeAll { it.extra }
+        shownExtras = Voices.extraLanguages(this)
+        for (lang in shownExtras) voiceRows += VoiceRow(lang, extra = true)
     }
 
     override fun onDestroy() {
@@ -60,6 +79,10 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, VoiceManagerActivity::class.java))
             true
         }
+        R.id.menu_languages -> {
+            startActivity(Intent(this, LanguagesActivity::class.java))
+            true
+        }
         R.id.menu_settings -> {
             startActivity(Intent(this, SettingsActivity::class.java))
             true
@@ -74,11 +97,25 @@ class MainActivity : AppCompatActivity() {
     /** Version, credits and licenses, and the way to the source, which opens in the browser. */
     private fun showAbout() {
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-        var body = getString(R.string.about_text, version)
-        if (Voices.hasContributed(this)) body += "\n\n" + getString(R.string.about_contributed)
+        var lines = getString(R.string.about_text, version).split('\n')
+        if (Voices.hasContributed(this)) lines = lines + getString(R.string.about_contributed)
+        // One text view a sentence, so TalkBack reads each as its own item.
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 3, pad, 0)
+            for (line in lines.filter { it.isNotBlank() }) {
+                addView(TextView(this@MainActivity).apply {
+                    text = line
+                    setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
+                    setPadding(0, pad / 6, 0, pad / 6)
+                    focusable = View.FOCUSABLE
+                })
+            }
+        }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.about)
-            .setMessage(body)
+            .setView(ScrollView(this).apply { addView(list) })
             .setPositiveButton(android.R.string.ok, null)
             .setNeutralButton(R.string.about_source) { _, _ ->
                 try {
@@ -91,14 +128,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** One language's default voice, with a button to try it. Reloads when voices are added or removed. */
-    private inner class VoiceRow(private val lang: String) {
+    private inner class VoiceRow(private val lang: String, val extra: Boolean = false) {
         private var voices = Voices.forLanguage(this@MainActivity, lang)
         private val langName: String
         private val spinner: AppCompatSpinner
 
         init {
-            val display = Locale.getDefault()
-            langName = Locale(lang).getDisplayLanguage(display).replaceFirstChar { it.titlecase(display) }
+            langName = Languages.byCode(lang)?.name(resources.configuration.locales[0]) ?: lang
             spinner = column.choice(langName, labels(), selected()) { position ->
                 voices.getOrNull(position)?.let { Prefs.setDefaultVoice(this@MainActivity, lang, it.id) }
             }

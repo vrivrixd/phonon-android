@@ -1,0 +1,63 @@
+diff --git a/ptts/src/preprocess.rs b/ptts/src/preprocess.rs
+index 50cbf44..0479d70 100644
+--- a/ptts/src/preprocess.rs
++++ b/ptts/src/preprocess.rs
+@@ -45,10 +45,10 @@ pub const SPECIAL_CHARS_FR: SpecialChars = SpecialChars {
+     plus: "plus",
+     equals: "égal",
+     colon: "deux-points",
+-    slash: "slash",
++    slash: "barre oblique",
+     dash: "tiret",
+     dot: "point",
+-    underscore: "underscore",
++    underscore: "tiret bas",
+ };
+ 
+ pub const SPECIAL_CHARS_DE: SpecialChars = SpecialChars {
+@@ -56,7 +56,7 @@ pub const SPECIAL_CHARS_DE: SpecialChars = SpecialChars {
+     plus: "Plus",
+     equals: "Gleich",
+     colon: "Doppelpunkt",
+-    slash: "Slash",
++    slash: "Schrägstrich",
+     dash: "Bindestrich",
+     dot: "Punkt",
+     underscore: "Unterstrich",
+@@ -64,10 +64,10 @@ pub const SPECIAL_CHARS_DE: SpecialChars = SpecialChars {
+ 
+ pub const SPECIAL_CHARS_ES: SpecialChars = SpecialChars {
+     at: "arroba",
+-    plus: "mas",
++    plus: "más",
+     equals: "igual",
+-    colon: "dos-puntos",
+-    slash: "slash",
++    colon: "dos puntos",
++    slash: "barra",
+     dash: "guion",
+     dot: "punto",
+     underscore: "guion bajo",
+@@ -78,10 +78,10 @@ pub const SPECIAL_CHARS_PT: SpecialChars = SpecialChars {
+     plus: "mais",
+     equals: "igual",
+     colon: "dois-pontos",
+-    slash: "slash",
+-    dash: "hifen",
++    slash: "barra",
++    dash: "hífen",
+     dot: "ponto",
+-    underscore: "underscore",
++    underscore: "sublinhado",
+ };
+ 
+ pub const SPECIAL_CHARS_AR: SpecialChars = SpecialChars {
+@@ -2496,7 +2496,7 @@ mod tests {
+             (
+                 Lang::Fr,
+                 "Voir https://www.kyutai.fr/.",
+-                "Voir H-T-T-P-S deux-points slash slash W-W-W point kyutai point F-R.",
++                "Voir H-T-T-P-S deux-points barre oblique barre oblique W-W-W point kyutai point F-R.",
+             ),
+             // Times and dates are opt-in.
+             (Lang::En, "It's 1:06pm on 20/12/2015.", "It's 1:06pm on the 20th of December 2015."),

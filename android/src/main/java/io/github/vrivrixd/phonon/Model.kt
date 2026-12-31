@@ -76,9 +76,53 @@ object Model {
         state = State.Idle
         pending = null
         if (ready != null) loader.execute { synchronized(ready.tts) { ready.tts.close() } }
+        synchronized(extras) {
+            for (code in extras.keys.toList()) release(code)
+        }
     }
 
-    /** The loaded model, waiting up to [timeoutS] for a load in progress. */
+    /**
+     * The model that speaks [lang]: the bundled one for its five languages, else the language's
+     * own, loaded from its downloaded pack the first time and kept while it is the latest one used.
+     * Null if that language is not installed or does not load.
+     */
+    fun await(context: Context, lang: String): PhononTTS? {
+        val language = Languages.byCode(lang)
+        if (language == null || language.bundled) return await(context)
+        synchronized(extras) {
+            extras[lang]?.let { return it }
+            val dir = LanguagePacks.installed(context, lang) ?: return null
+            // Each model takes about as much memory as the bundled one: keep one extra at a time.
+            while (extras.size >= MAX_EXTRA) release(extras.keys.first())
+            // The bundled model's load sets the runtime's thread count, read once by its pool.
+            await(context)
+            return try {
+                val tts = PhononTTS(dir.path, lang)
+                try {
+                    tts.speak("A") { true }
+                } catch (e: Exception) {
+                    Log.w(TAG, "warm-up failed for $lang", e)
+                }
+                extras[lang] = tts
+                tts
+            } catch (t: Throwable) {
+                Log.e(TAG, "loading the $lang model failed", t)
+                null
+            }
+        }
+    }
+
+    /** Let go of [code]'s model, once the utterance using it ends. For a language being removed. */
+    fun release(code: String) {
+        val tts = synchronized(extras) { extras.remove(code) } ?: return
+        synchronized(tts) { tts.close() }
+    }
+
+    // In order of last use, the oldest first.
+    private val extras = LinkedHashMap<String, PhononTTS>(4, 0.75f, true)
+    private const val MAX_EXTRA = 1
+
+    /** The bundled model, waiting up to [timeoutS] for a load in progress. */
     fun await(context: Context, timeoutS: Long = 90): PhononTTS? {
         try {
             load(context)?.get(timeoutS, TimeUnit.SECONDS)

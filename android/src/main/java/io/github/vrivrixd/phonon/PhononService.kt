@@ -15,8 +15,8 @@ import java.util.Locale
  * Phonon as a system text-to-speech engine. Android calls [onSynthesizeText] on one thread, one
  * request at a time, and [onStop] from another to cut the current one short.
  *
- * Everything about languages and voices is answered from assets/voices.json, so TalkBack and the
- * system settings never wait for the model; only synthesis does.
+ * Everything about languages and voices is answered from assets/voices.json and the downloaded
+ * languages' folders, so TalkBack and the system settings never wait for a model; only synthesis does.
  */
 class PhononService : TextToSpeechService() {
     @Volatile private var stopped = false
@@ -44,7 +44,7 @@ class PhononService : TextToSpeechService() {
     }
 
     override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int {
-        val code = Voices.code(lang) ?: return TextToSpeech.LANG_NOT_SUPPORTED
+        val code = Voices.code(lang)?.takeIf { it in Voices.available(this) } ?: return TextToSpeech.LANG_NOT_SUPPORTED
         val c = Voices.country(country)
         return if (c.isNotEmpty() && c in Voices.countries(this, code)) TextToSpeech.LANG_COUNTRY_AVAILABLE
         else TextToSpeech.LANG_AVAILABLE
@@ -54,7 +54,7 @@ class PhononService : TextToSpeechService() {
         val result = onIsLanguageAvailable(lang, country, variant)
         if (result >= TextToSpeech.LANG_AVAILABLE) {
             val code = Voices.code(lang)!!
-            val loc = Locale(code, if (result == TextToSpeech.LANG_COUNTRY_AVAILABLE) Voices.country(country) else "")
+            val loc = Locale(Languages.androidLocale(code).language, if (result == TextToSpeech.LANG_COUNTRY_AVAILABLE) Voices.country(country) else "")
             current = arrayOf(loc.isO3Language, if (loc.country.isEmpty()) "" else loc.isO3Country, "")
         }
         return result
@@ -73,8 +73,8 @@ class PhononService : TextToSpeechService() {
     override fun onLoadVoice(voiceName: String?): Int = onIsValidVoiceName(voiceName)
 
     override fun onGetDefaultVoiceNameFor(lang: String?, country: String?, variant: String?): String? {
-        val code = Voices.code(lang) ?: return null
-        val locales = Voices.defaultVoiceLocales(this).filter { it.language == code }
+        val code = Voices.code(lang)?.takeIf { it in Voices.available(this) } ?: return null
+        val locales = Voices.defaultVoiceLocales(this).filter { Voices.code(it.language) == code }
         val c = Voices.country(country)
         return (locales.firstOrNull { it.country == c } ?: locales.firstOrNull())?.let { Voices.defaultVoiceName(it) }
     }
@@ -117,12 +117,15 @@ class PhononService : TextToSpeechService() {
         }
         val asked = request.charSequenceText?.toString().orEmpty()
         // A lone character is named as it is, so typing "a" says the letter whatever the
-        // dictionary does with the word. Otherwise as NVDA does: the dictionary, then the symbols, then the numbers.
+        // dictionary does with the word. Otherwise as NVDA does: the dictionary, then the symbols, then
+        // dates and times, then the numbers.
         val text = Spelling.name(asked, voice.lang, voice.locale.country) ?: run {
             val replaced = if (Prefs.dictionaryEnabled(this)) SpeechDictionary.apply(this, asked) else asked
             val read = Punctuation.process(replaced, voice.lang, Prefs.punctuation(this))
-            // After the symbols, which leave whatever holds a digit as written.
-            val counted = Numbers.process(read, voice.lang, Prefs.numberGrouping(this), Prefs.numbersAsWords(this))
+            // After the symbols, which leave whatever holds a digit as written; before the numbers,
+            // which then read the day, the year and the hours like any number.
+            val dated = DateTime.process(read, voice.lang, voice.locale, Prefs.timeStyle(this))
+            val counted = Numbers.process(dated, voice.lang, Prefs.numberGrouping(this), Prefs.numbersAsWords(this))
             Emoji.spell(this, counted, voice.lang)
         }
         if (callback.start(AudioPipeline.SAMPLE_RATE, AudioFormat.ENCODING_PCM_16BIT, 1) != TextToSpeech.SUCCESS) return
@@ -130,7 +133,8 @@ class PhononService : TextToSpeechService() {
             callback.done()
             return
         }
-        val tts = Model.await(this)
+        // The bundled model for its five languages, a downloaded language's own model otherwise.
+        val tts = Model.await(this, voice.lang)
         if (tts == null) {
             fail(callback, TextToSpeech.ERROR_NOT_INSTALLED_YET)
             return
@@ -146,9 +150,26 @@ class PhononService : TextToSpeechService() {
         val tone = if (Prefs.forcePitch(this)) Prefs.forcedPitch(this) else request.pitch
         val speed = (rate / 100f).coerceIn(0.2f, 6f)
         val pitch = (tone / 100f).coerceIn(0.25f, 4f)
-        val pipeline = AudioPipeline(
-            speed, pitch, pause = Prefs.pauseLength(this), gain = gain(request),
-        )
+        val pause = Prefs.pauseLength(this)
+        val volume = gain(request)
+        val temperature = Prefs.temperature(this)
+        val pipeline = AudioPipeline(speed, pitch, pause = pause, gain = volume)
+
+        // A short text said a moment ago, alike in every setting, plays again as it was.
+        // Not a voice heard before it is added: its file may still change.
+        val cacheKey = if (preview != null) null else AudioCache.key(text, voice.androidName, speed, pitch, pause, volume, temperature)
+        cacheKey?.let { AudioCache.get(it) }?.let { audio ->
+            var at = 0
+            val max = callback.maxBufferSize
+            while (at < audio.size && !stopped) {
+                val n = minOf(max, audio.size - at)
+                if (callback.audioAvailable(audio, at, n) != TextToSpeech.SUCCESS) break
+                at += n
+            }
+            callback.done()
+            return
+        }
+        val recorder = cacheKey?.let { AudioCache.Recorder() }
         val buffer = LeadBuffer(LEAD_CAPACITY_BYTES)
         lead = buffer
         if (stopped) buffer.cancel()
@@ -164,7 +185,6 @@ class PhononService : TextToSpeechService() {
                 synchronized(tts) {
                     tts.setLanguage(voice.lang)
                     tts.setVoice(runtimeName(tts, voice))
-                    val temperature = Prefs.temperature(this)
                     tts.setTemperature(if (temperature >= 0f) temperature else MODEL_TEMPERATURE)
                     var first = true
                     tts.speak(text) { pcm ->
@@ -172,13 +192,17 @@ class PhononService : TextToSpeechService() {
                         if (first) threads.boost()
                         first = false
                         val bytes = pipeline.process(pcm)
+                        recorder?.add(bytes)
                         ok = !stopped && (bytes.isEmpty() || buffer.put(bytes))
                         ok
                     }
                 }
                 if (ok && !stopped) {
                     val tail = pipeline.finish()
+                    recorder?.add(tail)
                     if (tail.isNotEmpty()) buffer.put(tail)
+                    // Only an utterance made whole is kept.
+                    if (!stopped && cacheKey != null) recorder?.audio()?.let { AudioCache.put(cacheKey, it) }
                 }
             } catch (t: Throwable) {
                 failure = t

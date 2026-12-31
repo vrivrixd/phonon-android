@@ -53,7 +53,10 @@ object Prefs {
 
     private fun get(context: Context, key: String): String? = read(context).getProperty(key)
 
-    fun defaultVoice(context: Context, lang: String): String? = get(context, "voice_$lang")
+    fun defaultVoice(context: Context, lang: String): String? = get(context, "voice_$lang")?.let { RENAMED[it] ?: it }
+
+    /** Voices replaced by a new recording of the same person, so a choice of the old one carries over. */
+    private val RENAMED = mapOf("Mário André" to "Mário")
     fun setDefaultVoice(context: Context, lang: String, voice: String) = set(context, "voice_$lang", voice)
 
     /** Sampling temperature; negative means the model's own default. */
@@ -78,6 +81,11 @@ object Prefs {
     /** Numbers written out in words before the model sees them, for when it reads them wrong. */
     fun numbersAsWords(context: Context): Boolean = get(context, "numbers_as_words") == "true"
     fun setNumbersAsWords(context: Context, value: Boolean) = set(context, "numbers_as_words", value)
+
+    /** How times with minutes are read. "12 e 2" unless chosen. */
+    fun timeStyle(context: Context): TimeStyle =
+        TimeStyle.entries.firstOrNull { it.name == get(context, "time_style") } ?: TimeStyle.SHORT
+    fun setTimeStyle(context: Context, value: TimeStyle) = set(context, "time_style", value.name)
 
     /** Speed, pitch and volume, in percent, used instead of what apps and the system ask for. */
     fun forceSpeed(context: Context): Boolean = get(context, "force_speed") == "true"

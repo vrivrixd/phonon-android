@@ -1,5 +1,7 @@
 package io.github.vrivrixd.phonon
 
+import java.util.Locale
+
 /** How digits are split before they are read. NONE leaves numbers to the model. */
 enum class NumberGrouping(val size: Int) { NONE(0), DIGITS(1), PAIRS(2), TRIPLES(3), QUADS(4) }
 
@@ -156,7 +158,8 @@ abstract class Words(val lang: String) {
             "es" -> Spanish
             "fr" -> French
             "de" -> German
-            else -> English
+            "en" -> English
+            else -> SpelledOut.ALL[lang] ?: English
         }
     }
 }
@@ -389,5 +392,64 @@ object German : Words("de") {
         }
         if (small.isNotEmpty()) big += small
         return big.joinToString(" ")
+    }
+}
+
+/**
+ * The number words of Android's own ICU for [locale], which has them for every language. Used for
+ * the downloaded languages; the five bundled ones have theirs written out above. Android makes ICU's
+ * spellout rules public through MessageFormat's "spellout" argument. Tests set [engine] to ICU4J's,
+ * the same rules, since a computer has no android.icu.
+ */
+object Spellout {
+    private val formats = HashMap<Locale, android.icu.text.MessageFormat>()
+
+    @Volatile var engine: (Locale, Long) -> String = { locale, n ->
+        synchronized(formats) {
+            formats.getOrPut(locale) { android.icu.text.MessageFormat("{0,spellout}", locale) }.format(arrayOf<Any>(n))
+        }
+    }
+
+    // ICU marks where long words may break with soft hyphens ("tjugo\u00ADtre"), which a voice must not see.
+    fun cardinal(locale: Locale, n: Long): String = engine(locale, n).replace("\u00AD", "")
+}
+
+/** A downloaded language's number words, from [Spellout], and the few words around numbers. */
+class SpelledOut(
+    lang: String,
+    private val locale: Locale,
+    override val minus: String,
+    override val point: String,
+    override val percent: String,
+    override val degree: String,
+    override val degrees: String,
+    override val thousands: String,
+    override val decimal: String,
+    override val fractionAsNumber: Boolean,
+    private val ordinal: Regex? = null,
+) : Words(lang) {
+    override fun cardinal(n: Long): String = Spellout.cardinal(locale, n)
+
+    override fun isOrdinal(text: String, end: Int): Boolean =
+        super.isOrdinal(text, end) || ordinal?.containsMatchIn(text.substring(end)) == true
+
+    companion object {
+        // A thousands separator of a space never matches inside a word, which is all these see.
+        private const val SPACE = " "
+
+        val ALL: Map<String, Words> = listOf(
+            SpelledOut("ar", Locale("ar"), "سالب", "فاصلة", "بالمائة", "درجة", "درجات", ",", ".", true),
+            SpelledOut("fi", Locale("fi"), "miinus", "pilkku", "prosenttia", "aste", "astetta", SPACE, ",", true),
+            SpelledOut("hi", Locale("hi"), "ऋण", "दशमलव", "प्रतिशत", "डिग्री", "डिग्री", ",", ".", false),
+            SpelledOut("it", Locale("it"), "meno", "virgola", "per cento", "grado", "gradi", ".", ",", true),
+            SpelledOut("ja", Locale("ja"), "マイナス", "点", "パーセント", "度", "度", ",", ".", false),
+            SpelledOut("ko", Locale("ko"), "마이너스", "점", "퍼센트", "도", "도", ",", ".", false),
+            SpelledOut("nl", Locale("nl"), "min", "komma", "procent", "graad", "graden", ".", ",", true,
+                Regex("^(e|ste|de)(?![a-z])", RegexOption.IGNORE_CASE)),
+            SpelledOut("no", Locale("nb"), "minus", "komma", "prosent", "grad", "grader", SPACE, ",", true),
+            SpelledOut("pl", Locale("pl"), "minus", "przecinek", "procent", "stopień", "stopni", SPACE, ",", true),
+            SpelledOut("sv", Locale("sv"), "minus", "komma", "procent", "grad", "grader", SPACE, ",", true,
+                Regex("^:(a|e)(?![a-zåäö])", RegexOption.IGNORE_CASE)),
+        ).associateBy { it.lang }
     }
 }

@@ -64,6 +64,13 @@ class VoiceManagerActivity : AppCompatActivity() {
         }, up = true)
         tts = TextToSpeech(this, { ttsReady = it == TextToSpeech.SUCCESS }, packageName)
         refresh()
+        // A voice file opened from a file manager or shared from another app.
+        if (savedInstanceState == null) intent?.data?.let { added(it) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.data?.let { added(it) }
     }
 
     override fun onDestroy() {
@@ -82,7 +89,10 @@ class VoiceManagerActivity : AppCompatActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_FILE || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
+        data?.data?.let { added(it) }
+    }
+
+    private fun added(uri: Uri) {
         var draft: ImportedVoices.Draft? = null
         val ok = attempt {
             val input = contentResolver.openInputStream(uri) ?: throw ImportedVoices.ImportException(ImportedVoices.Reason.NOT_A_VOICE)
@@ -154,18 +164,73 @@ class VoiceManagerActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Ask for the name and the language, with a chance to listen, then keep the draft. */
-    private fun addDraft(draft: String, suggested: String) {
-        askName(suggested) { name ->
-            askLocale(draft, null) { locale ->
-                if (attempt { ImportedVoices.add(this, draft, name, locale) }) {
-                    refresh()
-                } else if (lastReason == ImportedVoices.Reason.NAME_TAKEN || lastReason == ImportedVoices.Reason.NAME_INVALID) {
-                    // Only the name was wrong: ask again rather than make them pick the file again.
-                    addDraft(draft, name)
-                }
+    /**
+     * One window for a new voice: its name, its language, and Listen, Cancel and Add, so it can be
+     * heard in the language chosen before it is kept.
+     */
+    private fun addDraft(draft: String, suggested: String, suggestedLocale: Locale? = null) {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val display = Locale.getDefault()
+        val locales = Voices.catalogLocales(this)
+        val field = EditText(this).apply {
+            setText(suggested)
+            setSelection(text.length)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            hint = getString(R.string.voice_name)
+            contentDescription = getString(R.string.voice_name)
+        }
+        val languageLabel = TextView(this).apply {
+            setText(R.string.voice_language)
+            setPadding(0, pad, 0, 0)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val spinner = androidx.appcompat.widget.AppCompatSpinner(this)
+        val names = locales.map { it.getDisplayName(display) }
+        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
+        val start = locales.indexOf(suggestedLocale).takeIf { it >= 0 }
+            ?: locales.indexOf(Locale(display.language, display.country)).takeIf { it >= 0 }
+            ?: locales.indexOfFirst { it.language == display.language }.coerceAtLeast(0)
+        spinner.setSelection(start)
+        fun describe() {
+            spinner.contentDescription = "${getString(R.string.voice_language)}, ${names.getOrNull(spinner.selectedItemPosition).orEmpty()}"
+        }
+        describe()
+        spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = describe()
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(field, MATCH_PARENT, WRAP_CONTENT)
+            addView(languageLabel, MATCH_PARENT, WRAP_CONTENT)
+            addView(spinner, MATCH_PARENT, WRAP_CONTENT)
+        }
+        // Android puts the neutral button first, then the negative one: Listen, Cancel, Add.
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.add_voice)
+            .setView(box)
+            .setPositiveButton(R.string.add, null)
+            .setNeutralButton(R.string.listen, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        // Set here rather than in the builder, whose buttons always close the dialog.
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            locales.getOrNull(spinner.selectedItemPosition)?.let { preview(draft, it) }
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val locale = locales.getOrNull(spinner.selectedItemPosition) ?: return@setOnClickListener
+            if (attempt { ImportedVoices.add(this, draft, field.text.toString(), locale) }) {
+                dialog.dismiss()
+                refresh()
+            } else if (lastReason != ImportedVoices.Reason.NAME_TAKEN && lastReason != ImportedVoices.Reason.NAME_INVALID) {
+                dialog.dismiss()
+            } else {
+                // Only the name was wrong: it stays open to fix it.
+                field.requestFocus()
             }
         }
+        field.requestFocus()
     }
 
     /** Runs [action], explaining a refusal. True if it went through. */
@@ -231,7 +296,7 @@ class VoiceManagerActivity : AppCompatActivity() {
     }
 
     private fun preview(id: String, locale: Locale) {
-        val sample = DataActivity.SAMPLES[locale.language] ?: return
+        val sample = DataActivity.SAMPLES[Voices.code(locale.language)] ?: return
         say(sample, Bundle().apply {
             putString(ImportedVoices.PREVIEW_VOICE, id)
             putString(ImportedVoices.PREVIEW_LOCALE, locale.toLanguageTag())

@@ -15,7 +15,7 @@
     <string name="open_tts_settings">Android-Einstellungen für Sprachausgabe öffnen</string>
 
     <string name="about">Info</string>
-    <string name="about_text">Phonon für Android, Version %1$s. Phonon-Engine von Gradium (gradium-ai/xn-ptts, MIT oder Apache 2.0), basierend auf Pocket TTS und Mimi von Kyutai. Modell phonon-40m-multilingual von Gradium, Lizenz CC BY-NC 4.0: nur nicht kommerzielle Nutzung. Stimmen aus dem Katalog gradium/phonon-voices, Apache 2.0. Geschwindigkeit und Tonhöhe über Sonic von Bill Cox, Apache 2.0. Unabhängiges Projekt ohne Verbindung zu Gradium. Die gesamte Sprache wird auf dem Gerät erzeugt, ohne Internet. Emoji-Namen aus Unicode CLDR, Unicode-Lizenz. Die App nutzt das Internet nur, um beim Öffnen auf GitHub nach Updates zu suchen und, wenn du zustimmst, eines herunterzuladen.</string>
+    <string name="about_text">Phonon für Android, Version %1$s.\nPhonon-Engine von Gradium (gradium-ai/xn-ptts, MIT oder Apache 2.0), basierend auf Pocket TTS und Mimi von Kyutai.\nModelle phonon-40m von Gradium (das mehrsprachige und eines je Zusatzsprache), Lizenz CC BY-NC 4.0: nur nicht kommerzielle Nutzung.\nStimmen aus dem Katalog gradium/phonon-voices, Apache 2.0.\nGeschwindigkeit und Tonhöhe über Sonic von Bill Cox, Apache 2.0.\nEmoji- und Symbolnamen aus Unicode CLDR sowie Zahlwörter und Datumsangaben aus ICU, Unicode-Lizenz.\nUnabhängiges Projekt, nicht mit Gradium verbunden.</string>
 
     <string name="battery_help">Wenn die Stimme bei gesperrtem Bildschirm stockt, begrenzt das System die Sprachausgabe vielleicht, um Akku zu sparen.</string>
     <string name="battery_disable">Akku-Optimierung für Phonon deaktivieren</string>
@@ -113,4 +113,25 @@
     <string name="delete_all_entries">Alle Einträge löschen</string>
     <string name="delete_all_confirm">Alle %1$d Einträge des Wörterbuchs löschen?</string>
     <string name="delete_all">Alle löschen</string>
+    <string name="extra_languages">Zusatzsprachen</string>
+    <string name="extra_languages_help">Sprachen, die Sie für Phonon herunterladen können, jede mit ihren Stimmen.</string>
+    <string name="language_size">%1$s, %2$s</string>
+    <string name="language_installed">%1$s, heruntergeladen, %2$s</string>
+    <string name="language_downloading">%1$s, wird heruntergeladen, %2$s von %3$s</string>
+    <string name="language_unpacking">%1$s, wird installiert</string>
+    <string name="language_failed_network">%1$s, der Download ist fehlgeschlagen. Prüfen Sie die Verbindung und versuchen Sie es erneut.</string>
+    <string name="language_failed_space">%1$s, nicht genug freier Speicher.</string>
+    <string name="language_failed_damaged">%1$s, die heruntergeladene Datei ist beschädigt. Versuchen Sie es erneut.</string>
+    <string name="language_ready">%1$s heruntergeladen.</string>
+    <string name="language_download">Herunterladen</string>
+    <string name="language_cancel">Download abbrechen</string>
+    <string name="language_remove">Entfernen</string>
+    <string name="language_remove_confirm">%1$s entfernen?</string>
+    <string name="time_style">Uhrzeiten vorlesen in einigen Sprachen</string>
+    <string name="time_example">%1$s gelesen als %2$s</string>
+    <string name="add">Hinzufügen</string>
+    <string name="open_unknown">Phonon kann diese Datei nicht öffnen. Es öffnet Phonon-Stimmen (.safetensors) und NVDA-Wörterbücher (.dic).</string>
+    <string name="open_with_phonon">Mit Phonon öffnen</string>
+    <string name="time_short">Nur Stunde und Minuten</string>
+    <string name="time_long">Mit den Wörtern Uhr und Minuten</string>
 </resources>
